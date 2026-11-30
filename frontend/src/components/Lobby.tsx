@@ -55,7 +55,7 @@ export default function Lobby({ code }: { code: string }) {
   }
 
   return (
-    <div className="lobby">
+    <div className="lobby dark">
       <div className="lobby-q">
         <div className="row between gap-12 wrap-row">
           <span className="eyebrow">Room {code} · real votes</span>

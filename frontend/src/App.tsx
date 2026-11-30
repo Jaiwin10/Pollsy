@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Landing from './pages/Landing'
 import { useAuth } from './lib/auth'
 import { Spinner } from './components/ui'
+import Ambient from './components/Ambient'
 
 const Join = lazy(() => import('./pages/Join'))
 const Participant = lazy(() => import('./pages/Participant'))
@@ -30,8 +31,11 @@ function ScrollTop() {
 }
 
 export default function App() {
+  const { pathname } = useLocation()
+  const quiet = pathname !== '/' && !pathname.startsWith('/join') && pathname !== '/login' && pathname !== '/signup'
   return (
     <Suspense fallback={<div className="full-h" style={{ display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
+      <Ambient quiet={quiet} />
       <ScrollTop />
       <Routes>
         <Route path="/" element={<Landing />} />

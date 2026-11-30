@@ -169,17 +169,17 @@ export function PulseRibbon({ buckets, height = 72, live = false, span = 60 }: {
     <svg className="pulse" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" style={{ height }} role="img" aria-label="Engagement over time">
       <defs>
         <linearGradient id="pulse-g" x1="0" x2="1">
-          <stop offset="0" stopColor="var(--lavender)" />
-          <stop offset="1" stopColor="var(--lime)" />
+          <stop offset="0" stopColor="var(--pulse-a)" />
+          <stop offset="1" stopColor="var(--pulse-b)" />
         </linearGradient>
         <linearGradient id="pulse-f" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="var(--lime)" stopOpacity="0.28" />
-          <stop offset="1" stopColor="var(--lime)" stopOpacity="0" />
+          <stop offset="0" stopColor="var(--pulse-b)" stopOpacity="0.22" />
+          <stop offset="1" stopColor="var(--pulse-b)" stopOpacity="0" />
         </linearGradient>
       </defs>
       <path d={`${d} L ${w} ${h} L 0 ${h} Z`} fill="url(#pulse-f)" />
       <path d={d} fill="none" stroke="url(#pulse-g)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-      {live && <circle cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r="4" fill="var(--lime)" className="pulse-head" />}
+      {live && <circle cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r="4" fill="var(--pulse-b)" className="pulse-head" />}
     </svg>
   )
 }

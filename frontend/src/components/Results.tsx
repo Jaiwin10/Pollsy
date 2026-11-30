@@ -165,7 +165,7 @@ function layoutCloud(words: { word: string; count: number }[], w: number, h: num
       if (x < 0 || y < 0 || x + bw > w || y + bh > h) continue
       const hit = placed.some((p) => x < p.x + p.bw && x + bw > p.x && y < p.y + p.bh && y + bh > p.y)
       if (!hit) {
-        placed.push({ word: wd.word, count: wd.count, x, y, size, bw, bh, color: colorFor(i), rot: 0 })
+        placed.push({ word: wd.word, count: wd.count, x, y, size, bw, bh, color: `var(--t${i % 8})`, rot: 0 })
         break
       }
     }

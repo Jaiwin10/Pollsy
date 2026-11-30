@@ -38,7 +38,7 @@ The same idea runs through the product: every answer is a **vessel that fills wi
 
 The intro is never a wall: *Skip* and a room-code field are there from the first frame, `Esc` skips, `Enter` pours, it shows once per browser (replayable from the footer), shared join links bypass it entirely, and reduced-motion or no-WebGL visitors get a calm static version.
 
-Design system: midnight ink + cream paper surfaces, acid lime as the single “live” signal colour, a reserved data palette for answers; **Syne** (display), **Instrument Sans** (text), **JetBrains Mono** (codes and numbers), self-hosted. See [docs/DESIGN.md](docs/DESIGN.md).
+Every screen sits on a **light, continuously moving background** — flowing colour fields with deep indigo currents and minimal floating figures — with frosted-glass cards whose gradient borders slowly rotate, and a few dark panels for contrast. Design system: light glass + midnight-ink panels, acid lime as the single “live” signal colour, a reserved data palette for answers; **Syne** (display), **Instrument Sans** (text), **JetBrains Mono** (codes and numbers), self-hosted. See [docs/DESIGN.md](docs/DESIGN.md).
 
 ---
 

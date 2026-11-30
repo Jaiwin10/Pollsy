@@ -61,8 +61,8 @@ export default function Recap() {
             [fmtNum(totals.answers), 'answers in total', 'var(--lavender)'],
             [`${totals.avgParticipation}%`, 'avg. participation per question', 'var(--sky)'],
           ].map(([n, l, c], i) => (
-            <motion.div key={l} className="recap-stat" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }}>
-              <span className="num" style={{ color: c }}>{n}</span><span className="muted">{l}</span>
+            <motion.div key={l} className="recap-stat" style={{ ['--c' as any]: c }} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }}>
+              <span className="num">{n}</span><span className="muted">{l}</span>
             </motion.div>
           ))}
         </section>

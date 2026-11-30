@@ -1,4 +1,4 @@
-export const COLORS = ['#d4ff3a', '#ff5c39', '#b8a4ff', '#7fd3ff', '#ffd84d', '#ff8ad8', '#5fe3b4', '#3a5bff', '#f3ede0', '#ff9b83']
+export const COLORS = ['#d4ff3a', '#ff5c39', '#b8a4ff', '#7fd3ff', '#ffd84d', '#ff8ad8', '#5fe3b4', '#3a5bff', '#8b7bff', '#ff9b83']
 export const colorFor = (i: number) => COLORS[i % COLORS.length]
 
 export const KIND_LABEL: Record<string, string> = {

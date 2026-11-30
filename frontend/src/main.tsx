@@ -8,6 +8,7 @@ import './styles/global.css'
 import './styles/components.css'
 import './styles/landing.css'
 import './styles/app.css'
+import './styles/theme.css'
 
 // Liquid button fill originates where the pointer enters.
 document.addEventListener('pointerover', (e) => {

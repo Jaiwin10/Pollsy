@@ -114,7 +114,7 @@ void main(){
   vec3 rimCol = mix(lime, irid, 0.55);
   // faint ink stain where the membrane is thinning, a bright rim at the edge
   float stain = smoothstep(0.08, 0.55, m) * (1. - hole);
-  vec3 col = mix(w, vec3(0.08, 0.07, 0.11), stain * 0.18);
+  vec3 col = mix(w, vec3(0.62, 0.55, 0.95), stain * 0.22);
   col = mix(col, rimCol, rim * 0.95);
   float a = clamp(1. - hole + rim * 0.6, 0., 1.);
   o = vec4(col*a, a);

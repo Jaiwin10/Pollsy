@@ -25,10 +25,10 @@ function drawWelcome(c: HTMLCanvasElement, w: number, h: number, dpr: number) {
   c.height = Math.floor(h * dpr)
   const g = c.getContext('2d')!
   g.scale(dpr, dpr)
-  g.fillStyle = '#f3ede0'
+  g.fillStyle = '#0d0c14'
   g.fillRect(0, 0, w, h)
   // faint editorial grid
-  g.strokeStyle = 'rgba(20,18,27,0.06)'
+  g.strokeStyle = 'rgba(243,237,224,0.07)'
   g.lineWidth = 1
   const step = Math.max(48, Math.round(w / 16))
   for (let x = step; x < w; x += step) { g.beginPath(); g.moveTo(x + 0.5, 0); g.lineTo(x + 0.5, h); g.stroke() }
@@ -51,13 +51,13 @@ function drawWelcome(c: HTMLCanvasElement, w: number, h: number, dpr: number) {
     if (last) {
       const word = 'together.'
       const before = line.slice(0, line.length - word.length)
-      g.fillStyle = '#14121b'
+      g.fillStyle = '#f3ede0'
       g.fillText(before, pad, y)
       const bw = g.measureText(before).width
       g.fillStyle = '#ff5c39'
       g.fillText(word, pad + bw, y)
     } else {
-      g.fillStyle = '#14121b'
+      g.fillStyle = '#f3ede0'
       g.fillText(line, pad, y)
     }
     y += lh
@@ -65,7 +65,7 @@ function drawWelcome(c: HTMLCanvasElement, w: number, h: number, dpr: number) {
   // stamp
   ;(g as any).letterSpacing = '0px'
   g.font = `600 ${Math.max(11, size * 0.11)}px "JetBrains Mono Variable", monospace`
-  g.fillStyle = 'rgba(20,18,27,0.55)'
+  g.fillStyle = 'rgba(243,237,224,0.55)'
   g.fillText('POLLSY / LIVE ROOMS / Nº 001', pad, Math.max(pad + 70, (h - blockH) / 2 - size * 0.25))
 }
 
@@ -229,7 +229,7 @@ export default function LiquidIntro({ onDone }: Props) {
       )}
       <div className="intro-top" data-intro-ui>
         <span className="intro-mark">Pollsy<span>.</span></span>
-        <button className="btn btn-ink btn-sm" onClick={() => { finishing.current = true; setLeaving(true); window.setTimeout(onDone, 300) }}>
+        <button className="btn btn-paper btn-sm" onClick={() => { finishing.current = true; setLeaving(true); window.setTimeout(onDone, 300) }}>
           Skip intro <span aria-hidden>→</span>
         </button>
       </div>
@@ -243,7 +243,7 @@ export default function LiquidIntro({ onDone }: Props) {
             <span><b>Move</b> to stir · <b>hold</b> to pour in · <span className="kbd">Enter</span></span>
           </div>
         ) : (
-          <button className="btn btn-ink btn-lg" onClick={finish}>Come on in <span aria-hidden>→</span></button>
+          <button className="btn btn-lime btn-lg" onClick={finish}>Come on in <span aria-hidden>→</span></button>
         )}
         <form className="intro-join" onSubmit={join}>
           <label htmlFor="intro-code" className="sr-only">Room code</label>

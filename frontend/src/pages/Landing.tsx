@@ -296,7 +296,7 @@ function Screens() {
         <h2 className="h1 reveal" style={{ maxWidth: '14ch' }}>Built for whoever’s holding it.</h2>
         <div className="screens-grid">
           <article className="scr scr-host reveal-img">
-            <div className="scr-frame">
+            <div className="scr-frame dark">
               <div className="mock-host">
                 <div className="mh-side">{['Opener', 'Confidence', 'Priorities', 'One word'].map((t, i) => <span key={t} className={i === 1 ? 'on' : ''}>{t}</span>)}</div>
                 <div className="mh-main"><span className="chip chip-live"><span className="dot dot-live" />Live</span><b>How confident are you?</b><div className="mh-bars">{[20, 45, 80, 60, 30].map((h, i) => <i key={i} style={{ height: `${h}%` }} />)}</div><div className="mh-btns"><span>Pause</span><span>Close</span><span className="go">Next →</span></div></div>
@@ -306,7 +306,7 @@ function Screens() {
             <p className="muted">Build the run of show, launch, pause, reveal, moderate, move on. Every control one tap away, with a live pulse of how engaged the room is.</p>
           </article>
           <article className="scr scr-phone reveal-img">
-            <div className="scr-frame phone">
+            <div className="scr-frame phone dark">
               <div className="mock-phone">
                 <span className="mp-code mono">ROOM 7KQ 4ZP</span>
                 <b>What should we fix first?</b>
@@ -318,7 +318,7 @@ function Screens() {
             <p className="muted">Scan, tap, done. No app, no sign-up, one-thumb answers, and instant feedback that your vote counted.</p>
           </article>
           <article className="scr scr-present reveal-img">
-            <div className="scr-frame wide">
+            <div className="scr-frame wide dark">
               <div className="mock-present">
                 <div className="mpr-top"><span>pollsy.app/j</span><b className="mono">7KQ 4ZP</b></div>
                 <b className="mpr-q">One word for this quarter?</b>
@@ -368,7 +368,7 @@ function UseCases() {
 
 function Integrity() {
   return (
-    <section className="land-integrity">
+    <section className="land-integrity dark">
       <div className="wrap integrity-grid">
         <div>
           <p className="eyebrow reveal">Under the surface</p>

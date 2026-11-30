@@ -70,10 +70,10 @@ export default function Dashboard() {
           <p className="eyebrow">{greet}, {user?.name.split(' ')[0]}</p>
           {ov && !firstRun ? (
             <h1 className="dash-sentence">
-              Across <b className="lime">{fmtNum(ov.rooms)}</b> {ov.rooms === 1 ? 'room' : 'rooms'}, <b className="coral">{fmtNum(ov.participants)}</b> {ov.participants === 1 ? 'person' : 'people'}
-              joined and answered <b style={{ color: 'var(--lavender)' }}>{fmtNum(ov.answers)}</b> {ov.answers === 1 ? 'time' : 'times'}
-              {ov.questions ? <>, asked <b style={{ color: 'var(--sky)' }}>{fmtNum(ov.questions)}</b> questions</> : null}
-              {ov.reactions ? <> and reacted <b style={{ color: 'var(--butter)' }}>{fmtNum(ov.reactions)}</b> {ov.reactions === 1 ? 'time' : 'times'}</> : null}.
+              Across <b className="hl">{fmtNum(ov.rooms)}</b> {ov.rooms === 1 ? 'room' : 'rooms'}, <b className="hl" style={{ ['--hl' as any]: 'var(--coral)' }}>{fmtNum(ov.participants)}</b> {ov.participants === 1 ? 'person' : 'people'}{' '}
+              joined and answered <b className="hl" style={{ ['--hl' as any]: 'var(--lavender)' }}>{fmtNum(ov.answers)}</b> {ov.answers === 1 ? 'time' : 'times'}
+              {ov.questions ? <>, asked <b className="hl" style={{ ['--hl' as any]: 'var(--sky)' }}>{fmtNum(ov.questions)}</b> questions</> : null}
+              {ov.reactions ? <> and reacted <b className="hl" style={{ ['--hl' as any]: 'var(--butter)' }}>{fmtNum(ov.reactions)}</b> {ov.reactions === 1 ? 'time' : 'times'}</> : null}.
             </h1>
           ) : (
             <h1 className="dash-sentence">Your rooms live here. <span className="faint">Start one from a template or from scratch.</span></h1>
@@ -191,14 +191,14 @@ function Calendar({ data }: { data: Record<string, number> }) {
     <section className="cal card" aria-label="Engagement calendar">
       <div className="row between wrap-row gap-12">
         <div><h2 className="h3">Engagement calendar</h2><p className="faint" style={{ margin: '4px 0 0' }}>{fmtNum(total)} answers in the last 18 weeks</p></div>
-        <div className="row gap-4 faint cal-legend" aria-hidden="true">less {[0, 0.25, 0.5, 0.75, 1].map((v) => <i key={v} style={{ opacity: v ? 0.25 + v * 0.75 : 1, background: v ? 'var(--lime)' : 'var(--ink-3)' }} />)} more</div>
+        <div className="row gap-4 faint cal-legend" aria-hidden="true">less {[0, 0.25, 0.5, 0.75, 1].map((v) => <i key={v} style={{ opacity: v ? 0.25 + v * 0.75 : 1, background: v ? 'var(--cal)' : 'var(--ink-3)' }} />)} more</div>
       </div>
       <div className="cal-grid">
         {weeks.map((col, i) => (
           <div key={i} className="cal-col">
             {col.map((c) => (
               <i key={c.d} title={`${c.d}: ${c.n} answers`} className={c.future ? 'future' : ''}
-                style={c.n ? { background: 'var(--lime)', opacity: 0.25 + (c.n / Math.max(1, max)) * 0.75 } : undefined} />
+                style={c.n ? { background: 'var(--cal)', opacity: 0.25 + (c.n / Math.max(1, max)) * 0.75 } : undefined} />
             ))}
           </div>
         ))}

@@ -68,6 +68,7 @@ test('host → audience → presenter live loop', async ({ browser }) => {
   await expect(h.getByText('All saved')).toBeVisible()
   await expect(h.locator('.run-items .run-item')).toHaveCount(3)
   await h.locator('.run-btn').first().click()
+  await h.waitForTimeout(400) // let tile transitions settle before the screenshot
   await shot(h, '12-studio')
 
   const room = await (await h.request.get(`/api/rooms/${roomId}`)).json()

@@ -8,16 +8,20 @@ A room's opinion behaves like ink in water: it starts scattered, it moves when p
 - **Results are vessels.** Each answer fills with liquid; each vote falls in as a droplet; waves keep moving while a poll is live. The leader glows; at close, the winner gets a stamped **ROOM’S PICK** sticker and the presenter screen bursts into droplets.
 - **The pulse** of a room (answers, joins, questions, reactions) is a flowing line rather than a stack of KPI cards.
 
+- **The living background.** Every screen sits on a light, cool backdrop that never stops moving: soft colour fields (lavender, sky, mint, peach, a hint of lime) flow slowly, two deep indigo/plum currents drift along the edges for a light–dark mix, faint contour lines slide sideways, and minimal figures (rings, dots, squiggles, plus signs, pills, triangles) float and turn. Reading-heavy screens (phones, presenter, host tools) get a quieter version with fewer, fainter figures.
+- **Boxes that breathe.** Cards carry a slowly rotating gradient border with a faint colour wash, feature boxes get a periodic light sheen and morphing shapes, live chips shimmer, and the demo's answer dots pulse.
+
 Effects that support the concept were kept; everything else was cut. Used: fluid reveal (signature), liquid vessels, a 3D cylinder carousel for activity types, clip-path reveals, a cursor-following light, a grain overlay and a marquee. Each one has a reduced-motion fallback.
 
 ## Colour
 
 | Token | Hex | Role |
 |---|---|---|
-| `--ink` | `#0D0C14` | Dominant surface (night) |
-| `--ink-2 / -3` | `#16141F / #221F2E` | Raised surfaces |
-| `--paper` | `#F3EDE0` | Day surface (demo, presenter cards, legal, sign-up art) and primary text on ink |
-| `--lime` | `#D4FF3A` | **The only “live” signal**: live status, primary actions, focus rings, the winner |
+| `--bg` | `#ECEFF8` | Cool light base under the moving background |
+| `--ink-2` / `--card-bg` | white at 64–90 % + blur | Frosted-glass surfaces |
+| `--ink` | `#0D0C14` | Text, and the deliberate **dark panels** (live demo, “every vote counted” section, phone preview, product mock-ups, toasts, spotlight card, intro membrane) |
+| `--paper` | `#F3EDE0` | Text on dark panels |
+| `--lime` | `#D4FF3A` | **The only “live” signal** — used as a fill or highlighter (never thin text on light): live status, primary actions, the winner |
 | `--coral` | `#FF5C39` | Secondary action, destructive confirmation, the slash in the wordmark |
 | `--lavender`, `--sky`, `--butter`, `--pink`, `--mint`, `--cobalt` | | **Data palette** — reserved for answers so results never look like buttons |
 
@@ -36,6 +40,10 @@ Scale per experience: participant questions are 30–52 px for one-handed readin
 ## Components
 
 Buttons (`btn` + `lime / coral / paper / ink / ghost / danger`, sizes sm/lg/icon) with a liquid fill that grows from the pointer's entry point; inputs and textareas with lime focus rings; switches; segmented controls; chips; cards; modals with focus trap and Escape; toasts; skeletons; empty states with illustrations; QR; countdown ring that turns coral in the last five seconds; connection badge (Live sync / Reconnecting / Catching up / Offline).
+
+## Performance of the background
+
+The colour fields and contour lines are drawn into **one canvas at about a third of the screen's resolution** (they're soft by design, so the scale is invisible) and redrawn at ~30 fps; figures animate `transform` only; the dot grid and grain are static textures. Measured in headless Chromium **without a GPU**, the landing page, phone join screen and 1080p presenter screen all hold 60 fps (an earlier version with nine overlapping CSS layers ran the presenter at 27 fps). Phones skip the backdrop blur on cards; reduced-motion users get a still background.
 
 ## Motion principles
 

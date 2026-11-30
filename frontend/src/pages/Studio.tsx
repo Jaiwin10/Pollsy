@@ -212,7 +212,7 @@ export default function Studio() {
             <span className="eyebrow">Phone preview</span>
             <div className="phone">
               <div className="phone-notch" />
-              <div className="phone-screen">
+              <div className="phone-screen dark">
                 <span className="mono faint" style={{ fontSize: 11 }}>{formatCode(room.code)} · {room.title}</span>
                 <h3 className="phone-prompt">{draft.prompt || 'Your question appears here'}</h3>
                 {draft.description && <p className="faint" style={{ fontSize: 13, margin: 0 }}>{draft.description}</p>}
