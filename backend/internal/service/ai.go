@@ -55,7 +55,14 @@ func aiFailed(err error) error {
 		}
 		return E(http.StatusBadGateway, "ai_failed", "The AI assistant didn't answer (Gemini %d: %s)", se.Code, reason)
 	}
-	return E(http.StatusBadGateway, "ai_failed", "The AI assistant didn't answer properly. Please try again.")
+	if errors.Is(err, context.DeadlineExceeded) || strings.Contains(err.Error(), "Client.Timeout") {
+		return E(http.StatusGatewayTimeout, "ai_timeout", "The AI took too long to answer. Please try again.")
+	}
+	reason := err.Error()
+	if len(reason) > 160 {
+		reason = reason[:160] + "…"
+	}
+	return E(http.StatusBadGateway, "ai_failed", "The AI assistant didn't answer properly (%s). Please try again.", reason)
 }
 
 var activitySchema = map[string]any{

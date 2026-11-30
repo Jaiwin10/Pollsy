@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -57,5 +58,31 @@ func TestReportsOtherErrors(t *testing.T) {
 	var se *StatusError
 	if !errors.As(err, &se) || se.Code != 400 || !strings.Contains(se.Msg, "API key not valid") || n != 1 {
 		t.Fatalf("unexpected: %v (calls %d)", err, n)
+	}
+}
+
+// Light thinking is requested first; a model that rejects the setting is
+// retried without it, and thought parts are never parsed as the answer.
+func TestThinkingFallbackAndThoughtParts(t *testing.T) {
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(b))
+		if strings.Contains(string(b), "thinkingConfig") {
+			w.WriteHeader(400)
+			_, _ = w.Write([]byte(`{"error":{"code":400,"message":"Thinking level is not supported for this model."}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"draft…","thought":true},{"text":"{\"ok\":true}"}]}}]}`))
+	}))
+	defer srv.Close()
+	g := NewGemini("k", "m1")
+	g.Base = srv.URL
+	var out struct{ OK bool }
+	if err := g.GenerateJSON(context.Background(), "s", "p", map[string]any{}, &out); err != nil || !out.OK {
+		t.Fatalf("got %v", err)
+	}
+	if len(bodies) != 2 || !strings.Contains(bodies[0], `"thinkingLevel":"low"`) || strings.Contains(bodies[1], "thinkingConfig") {
+		t.Fatalf("unexpected request sequence: %v", bodies)
 	}
 }

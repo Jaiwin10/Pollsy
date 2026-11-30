@@ -41,14 +41,15 @@ type StatusError struct {
 func (e *StatusError) Error() string { return fmt.Sprintf("gemini status %d: %s", e.Code, e.Msg) }
 
 func NewGemini(key, model string) *Gemini {
-	return &Gemini{Key: key, Model: model, HTTP: &http.Client{Timeout: 45 * time.Second},
+	return &Gemini{Key: key, Model: model, HTTP: &http.Client{Timeout: 90 * time.Second},
 		Base: "https://generativelanguage.googleapis.com/v1beta"}
 }
 
 func (g *Gemini) Enabled() bool { return g != nil && g.Key != "" }
 
 type part struct {
-	Text string `json:"text"`
+	Text    string `json:"text"`
+	Thought bool   `json:"thought,omitempty"`
 }
 type content struct {
 	Role  string `json:"role,omitempty"`
@@ -71,8 +72,13 @@ func (g *Gemini) GenerateJSON(ctx context.Context, system, prompt string, schema
 	g.mu.Unlock()
 	var err error
 	for _, model := range candidates {
-		err = g.generate(ctx, model, system, prompt, schema, out)
+		// Ask for light reasoning first (much faster); if a model rejects the
+		// thinking setting, retry the same model without it.
+		err = g.generate(ctx, model, system, prompt, schema, out, true)
 		var se *StatusError
+		if errors.As(err, &se) && se.Code == http.StatusBadRequest && strings.Contains(strings.ToLower(se.Msg), "think") {
+			err = g.generate(ctx, model, system, prompt, schema, out, false)
+		}
 		if errors.As(err, &se) && (se.Code == http.StatusNotFound || strings.Contains(strings.ToLower(se.Msg), "no longer available")) {
 			continue // retired or unknown model: try the next one
 		}
@@ -95,15 +101,19 @@ func contains(xs []string, x string) bool {
 	return false
 }
 
-func (g *Gemini) generate(ctx context.Context, model, system, prompt string, schema map[string]any, out any) error {
+func (g *Gemini) generate(ctx context.Context, model, system, prompt string, schema map[string]any, out any, fast bool) error {
+	cfg := map[string]any{
+		"responseMimeType": "application/json",
+		"responseSchema":   schema,
+		"temperature":      0.6,
+	}
+	if fast {
+		cfg["thinkingConfig"] = map[string]any{"thinkingLevel": "low"}
+	}
 	body := map[string]any{
 		"systemInstruction": content{Parts: []part{{Text: system}}},
 		"contents":          []content{{Role: "user", Parts: []part{{Text: prompt}}}},
-		"generationConfig": map[string]any{
-			"responseMimeType": "application/json",
-			"responseSchema":   schema,
-			"temperature":      0.6,
-		},
+		"generationConfig":  cfg,
 	}
 	b, _ := json.Marshal(body)
 	url := fmt.Sprintf("%s/models/%s:generateContent", g.Base, model)
@@ -148,6 +158,9 @@ func (g *Gemini) generate(ctx context.Context, model, system, prompt string, sch
 	}
 	var text strings.Builder
 	for _, p := range r.Candidates[0].Content.Parts {
+		if p.Thought {
+			continue
+		}
 		text.WriteString(p.Text)
 	}
 	if err := json.Unmarshal([]byte(text.String()), out); err != nil {
