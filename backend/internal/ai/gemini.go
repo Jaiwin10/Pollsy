@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -22,7 +23,22 @@ type Gemini struct {
 	Model string
 	HTTP  *http.Client
 	Base  string
+
+	mu      sync.Mutex
+	working string // the model that last answered, tried first
 }
+
+// Fallbacks are tried, in order, when Google reports a model as retired or
+// unknown. "gemini-flash-latest" is Google's alias for the current Flash model.
+var Fallbacks = []string{"gemini-3.8-flash", "gemini-flash-latest"}
+
+// StatusError is a non-200 reply from the Gemini API.
+type StatusError struct {
+	Code int
+	Msg  string
+}
+
+func (e *StatusError) Error() string { return fmt.Sprintf("gemini status %d: %s", e.Code, e.Msg) }
 
 func NewGemini(key, model string) *Gemini {
 	return &Gemini{Key: key, Model: model, HTTP: &http.Client{Timeout: 45 * time.Second},
@@ -45,6 +61,41 @@ func (g *Gemini) GenerateJSON(ctx context.Context, system, prompt string, schema
 	if !g.Enabled() {
 		return ErrDisabled
 	}
+	g.mu.Lock()
+	candidates := []string{}
+	for _, m := range append([]string{g.working, g.Model}, Fallbacks...) {
+		if m != "" && !contains(candidates, m) {
+			candidates = append(candidates, m)
+		}
+	}
+	g.mu.Unlock()
+	var err error
+	for _, model := range candidates {
+		err = g.generate(ctx, model, system, prompt, schema, out)
+		var se *StatusError
+		if errors.As(err, &se) && (se.Code == http.StatusNotFound || strings.Contains(strings.ToLower(se.Msg), "no longer available")) {
+			continue // retired or unknown model: try the next one
+		}
+		if err == nil {
+			g.mu.Lock()
+			g.working = model
+			g.mu.Unlock()
+		}
+		return err
+	}
+	return err
+}
+
+func contains(xs []string, x string) bool {
+	for _, v := range xs {
+		if v == x {
+			return true
+		}
+	}
+	return false
+}
+
+func (g *Gemini) generate(ctx context.Context, model, system, prompt string, schema map[string]any, out any) error {
 	body := map[string]any{
 		"systemInstruction": content{Parts: []part{{Text: system}}},
 		"contents":          []content{{Role: "user", Parts: []part{{Text: prompt}}}},
@@ -55,7 +106,7 @@ func (g *Gemini) GenerateJSON(ctx context.Context, system, prompt string, schema
 		},
 	}
 	b, _ := json.Marshal(body)
-	url := fmt.Sprintf("%s/models/%s:generateContent", g.Base, g.Model)
+	url := fmt.Sprintf("%s/models/%s:generateContent", g.Base, model)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(b))
 	if err != nil {
 		return err
@@ -73,7 +124,15 @@ func (g *Gemini) GenerateJSON(ctx context.Context, system, prompt string, schema
 		if len(msg) > 300 {
 			msg = msg[:300]
 		}
-		return fmt.Errorf("gemini status %d: %s", resp.StatusCode, msg)
+		var e struct {
+			Error struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(raw, &e) == nil && e.Error.Message != "" {
+			msg = e.Error.Message
+		}
+		return &StatusError{Code: resp.StatusCode, Msg: msg}
 	}
 	var r struct {
 		Candidates []struct {

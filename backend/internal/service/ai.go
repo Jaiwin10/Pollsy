@@ -45,6 +45,16 @@ func aiFailed(err error) error {
 	if errors.Is(err, ai.ErrDisabled) {
 		return ErrAIOff
 	}
+	// Show hosts Google's short reason (never contains the key) so problems
+	// such as a retired model or an invalid key are visible in the app.
+	var se *ai.StatusError
+	if errors.As(err, &se) {
+		reason := se.Msg
+		if len(reason) > 160 {
+			reason = reason[:160] + "…"
+		}
+		return E(http.StatusBadGateway, "ai_failed", "The AI assistant didn't answer (Gemini %d: %s)", se.Code, reason)
+	}
 	return E(http.StatusBadGateway, "ai_failed", "The AI assistant didn't answer properly. Please try again.")
 }
 
@@ -157,10 +167,10 @@ func (s *Service) DraftActivities(ctx context.Context, host bson.ObjectID, in Dr
 }
 
 type Critique struct {
-	Score    int            `json:"score"` // 1..10 clarity
-	Verdict  string         `json:"verdict"`
+	Score    int             `json:"score"` // 1..10 clarity
+	Verdict  string          `json:"verdict"`
 	Issues   []CritiqueIssue `json:"issues"`
-	Improved Suggestion     `json:"improved"`
+	Improved Suggestion      `json:"improved"`
 }
 
 type CritiqueIssue struct {
@@ -181,10 +191,10 @@ func (s *Service) ImproveActivity(ctx context.Context, host bson.ObjectID, in Ac
 		return nil, invalidErr(err)
 	}
 	var out struct {
-		Score    int        `json:"score"`
-		Verdict  string     `json:"verdict"`
+		Score    int             `json:"score"`
+		Verdict  string          `json:"verdict"`
 		Issues   []CritiqueIssue `json:"issues"`
-		Improved aiActivity `json:"improved"`
+		Improved aiActivity      `json:"improved"`
 	}
 	schema := map[string]any{"type": "object", "properties": map[string]any{
 		"score":   map[string]any{"type": "integer"},
@@ -224,10 +234,10 @@ func (s *Service) ImproveActivity(ctx context.Context, host bson.ObjectID, in Ac
 }
 
 type Insights struct {
-	Headline    string   `json:"headline"`
-	Highlights  []string `json:"highlights"`
-	Patterns    []string `json:"patterns"`
-	NextTime    []string `json:"nextTime"`
+	Headline    string    `json:"headline"`
+	Highlights  []string  `json:"highlights"`
+	Patterns    []string  `json:"patterns"`
+	NextTime    []string  `json:"nextTime"`
 	GeneratedAt time.Time `json:"generatedAt"`
 }
 
