@@ -47,7 +47,7 @@ Pollsy creates its collections and indexes on startup.
 1. Create a free API key at <https://aistudio.google.com/app/apikey>.
 2. In Render → `pollsy` → **Environment** → set `GEMINI_API_KEY` → **Save, rebuild and deploy** (or *Save and deploy*).
 3. `GET /api/meta` now returns `"ai": true` and the Studio/Recap AI buttons turn on.
-4. `GEMINI_MODEL` defaults to `gemini-2.5-flash`. If Google retires that name, set it to the current Flash model listed in AI Studio — no code change needed.
+4. `GEMINI_MODEL` defaults to `gemini-3.8-flash`. If Google retires that name, set it to the current Flash model listed in AI Studio — no code change needed.
 
 ## 4. Verify the deployment
 

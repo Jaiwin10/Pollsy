@@ -54,7 +54,7 @@ func Load() (Config, error) {
 		JWTSecret:      get("JWT_SECRET", ""),
 		SessionTTL:     dur("SESSION_TTL", 7*24*time.Hour),
 		GeminiAPIKey:   get("GEMINI_API_KEY", ""),
-		GeminiModel:    get("GEMINI_MODEL", "gemini-2.5-flash"),
+		GeminiModel:    get("GEMINI_MODEL", "gemini-3.8-flash"),
 		RLAPIPerMin:    num("RL_API_PER_MIN", 6000),
 		RLAuthPerMin:   num("RL_AUTH_PER_MIN", 20),
 		RLJoinPerMin:   num("RL_JOIN_PER_MIN", 1500),
