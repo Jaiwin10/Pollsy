@@ -1,0 +1,31 @@
+# Full local stack: MongoDB (single-node replica set, needed for transactions),
+# Redis and Pollsy.   docker compose up --build   ->   http://localhost:8080
+services:
+  mongo:
+    image: mongo:8.0
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports: ["27017:27017"]
+    volumes: [mongo:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}).ok }"]
+      interval: 5s
+      retries: 20
+  redis:
+    image: redis:7.4-alpine
+    ports: ["6379:6379"]
+  app:
+    build: .
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_started }
+    ports: ["8080:8080"]
+    environment:
+      APP_ENV: production
+      COOKIE_SECURE: "false"          # plain http on localhost
+      PUBLIC_URL: http://localhost:8080
+      MONGO_URI: mongodb://mongo:27017/?replicaSet=rs0
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: local-compose-secret-change-me-0123456789
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+volumes:
+  mongo: {}

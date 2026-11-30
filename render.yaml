@@ -1,0 +1,36 @@
+# Render Blueprint: one web service (Go API + built React app) and a managed
+# Key Value instance (Redis-compatible) for live counters, Pub/Sub, presence
+# and rate limits. MongoDB is hosted on MongoDB Atlas (paste its URI).
+services:
+  - type: web
+    name: pollsy
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: MONGO_URI
+        sync: false            # mongodb+srv://... from Atlas (must be a replica set: Atlas always is)
+      - key: MONGO_DB
+        value: pollsy
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: pollsy-kv
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false            # optional: leave empty to run without AI features
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+  - type: keyvalue
+    name: pollsy-kv
+    plan: free
+    region: oregon
+    ipAllowList: []            # only reachable from Render services in this account
+    maxmemoryPolicy: noeviction

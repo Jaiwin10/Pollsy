@@ -1,0 +1,8 @@
+**/node_modules
+frontend/dist
+e2e
+loadtest
+docs
+**/*.log
+.git
+.env*

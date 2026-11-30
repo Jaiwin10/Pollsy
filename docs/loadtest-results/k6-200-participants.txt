@@ -1,0 +1,48 @@
+time="2026-11-30T07:39:45Z" level=info msg="CONSISTENCY {\"pendingEvents\":0,\"redisVoters\":200,\"mongoVoters\":200,\"match\":true}" source=console
+time="2026-11-30T07:39:45Z" level=info msg="SERVER_STATS {\"votesAccepted\":218,\"votesRejected\":0,\"wsDropped\":0,\"eventsApplied\":218,\"reconciledLater\":0,\"votesDuplicate\":400,\"wsClients\":0,\"wsDelivered\":2955,\"eventsDeferred\":0,\"rebuilds\":5}" source=console
+time="2026-11-30T07:39:45Z" level=info msg="ACCEPTED_THIS_RUN 200 of 200 participants" source=console
+
+     ✓ joined
+     ✓ socket upgraded
+
+     █ setup
+
+       ✓ host registered
+       ✓ poll launched
+
+     █ teardown
+
+       ✓ redis matches mongo
+       ✓ every accepted vote counted exactly once
+       ✓ no pending tally events
+       ✓ every participant got to vote
+
+     checks.........................: 100.00% 406 out of 406
+     data_received..................: 1.6 MB  169 kB/s
+     data_sent......................: 454 kB  48 kB/s
+     duplicate_requests_absorbed....: 200     21.139756/s
+     http_req_blocked...............: avg=1.34ms   med=3.92µs  p(95)=8.67ms   p(99)=12.01ms  max=40.69ms 
+     http_req_connecting............: avg=1.25ms   med=0s      p(95)=8.56ms   p(99)=11.76ms  max=20.2ms  
+     http_req_duration..............: avg=28.73ms  med=4.63ms  p(95)=117.22ms p(99)=124.56ms max=226.06ms
+       { expected_response:true }...: avg=28.73ms  med=4.63ms  p(95)=117.22ms p(99)=124.56ms max=226.06ms
+   ✓ http_req_failed................: 0.00%   0 out of 807
+     http_req_receiving.............: avg=58.34µs  med=43.62µs p(95)=113.56µs p(99)=388.98µs max=2.26ms  
+     http_req_sending...............: avg=215.37µs med=18.55µs p(95)=820.74µs p(99)=3.28ms   max=8.75ms  
+     http_req_tls_handshaking.......: avg=0s       med=0s      p(95)=0s       p(99)=0s       max=0s      
+     http_req_waiting...............: avg=28.46ms  med=4.55ms  p(95)=116.26ms p(99)=123.79ms max=224.67ms
+     http_reqs......................: 807     85.298914/s
+     iteration_duration.............: avg=6.14s    med=6.14s   p(95)=6.17s    p(99)=6.18s    max=6.19s   
+     iterations.....................: 200     21.139756/s
+     second_votes_refused...........: 200     21.139756/s
+   ✓ vote_accepted_ok...............: 100.00% 200 out of 200
+   ✓ vote_latency...................: avg=7.49ms   med=6ms     p(95)=15ms     p(99)=28.04ms  max=52ms    
+     votes_accepted.................: 200     21.139756/s
+     vus............................: 0       min=0          max=200
+     vus_max........................: 200     min=200        max=200
+     ws_connect_latency.............: avg=117.82ms med=117ms   p(95)=159.04ms p(99)=169.01ms max=172ms   
+     ws_connecting..................: avg=34.73ms  med=33.92ms p(95)=55.89ms  p(99)=62.13ms  max=64.49ms 
+     ws_msgs_received...............: 2725    288.029172/s
+   ✓ ws_result_latency..............: avg=21.23ms  med=11ms    p(95)=107.34ms p(99)=146.06ms max=171ms   
+     ws_session_duration............: avg=6.03s    med=6.03s   p(95)=6.05s    p(99)=6.06s    max=6.06s   
+     ws_sessions....................: 200     21.139756/s
+

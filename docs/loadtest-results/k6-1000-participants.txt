@@ -1,0 +1,49 @@
+time="2026-11-30T07:42:10Z" level=info msg="CONSISTENCY {\"mongoVoters\":1000,\"match\":true,\"pendingEvents\":0,\"redisVoters\":1000}" source=console
+time="2026-11-30T07:42:10Z" level=info msg="SERVER_STATS {\"eventsApplied\":1718,\"votesRejected\":0,\"wsClients\":0,\"wsDropped\":0,\"eventsDeferred\":0,\"rebuilds\":7,\"reconciledLater\":0,\"votesAccepted\":1718,\"votesDuplicate\":3400,\"wsDelivered\":28253}" source=console
+time="2026-11-30T07:42:10Z" level=info msg="ACCEPTED_THIS_RUN 1000 of 1000 participants" source=console
+
+     ✓ joined
+     ✓ socket upgraded
+
+     █ setup
+
+       ✓ host registered
+       ✓ poll launched
+
+     █ teardown
+
+       ✓ redis matches mongo
+       ✓ every accepted vote counted exactly once
+       ✓ no pending tally events
+       ✓ every participant got to vote
+
+     checks.........................: 100.00% 2006 out of 2006
+     data_received..................: 9.6 MB  929 kB/s
+     data_sent......................: 2.3 MB  220 kB/s
+     duplicate_requests_absorbed....: 1000    97.143781/s
+     http_req_blocked...............: avg=12.77ms  med=2.88µs   p(95)=71.92ms  p(99)=111.19ms max=149.52ms
+     http_req_connecting............: avg=12.63ms  med=0s       p(95)=71.63ms  p(99)=111.1ms  max=139.74ms
+     http_req_duration..............: avg=200.32ms med=144.01ms p(95)=486.63ms p(99)=537.25ms max=639.01ms
+       { expected_response:true }...: avg=200.32ms med=144.01ms p(95)=486.63ms p(99)=537.25ms max=639.01ms
+   ✓ http_req_failed................: 0.00%   0 out of 4007
+     http_req_receiving.............: avg=230.65µs med=19.21µs  p(95)=259.1µs  p(99)=1.76ms   max=99.98ms 
+     http_req_sending...............: avg=1.55ms   med=11.58µs  p(95)=10.66ms  p(99)=18.29ms  max=132.73ms
+     http_req_tls_handshaking.......: avg=0s       med=0s       p(95)=0s       p(99)=0s       max=0s      
+     http_req_waiting...............: avg=198.53ms med=143.27ms p(95)=483.75ms p(99)=535.27ms max=638.95ms
+     http_reqs......................: 4007    389.255131/s
+     iteration_duration.............: avg=6.5s     med=6.56s    p(95)=6.7s     p(99)=6.76s    max=6.93s   
+     iterations.....................: 1000    97.143781/s
+     second_votes_refused...........: 1000    97.143781/s
+   ✓ vote_accepted_ok...............: 100.00% 1000 out of 1000
+   ✗ vote_latency...................: avg=243.8ms  med=219ms    p(95)=501ms    p(99)=563.04ms max=657ms   
+     votes_accepted.................: 1000    97.143781/s
+     vus............................: 0       min=0            max=1000
+     vus_max........................: 1000    min=1000         max=1000
+     ws_connect_latency.............: avg=481.99ms med=467ms    p(95)=660ms    p(99)=706.06ms max=765ms   
+     ws_connecting..................: avg=105.46ms med=112.01ms p(95)=154.94ms p(99)=177.71ms max=322.33ms
+     ws_msgs_received...............: 18294   1777.148332/s
+   ✓ ws_result_latency..............: avg=465.84ms med=483.5ms  p(95)=788ms    p(99)=842ms    max=886ms   
+     ws_session_duration............: avg=6.11s    med=6.11s    p(95)=6.17s    p(99)=6.18s    max=6.4s    
+     ws_sessions....................: 1000    97.143781/s
+
+time="2026-11-30T07:42:10Z" level=error msg="thresholds on metrics 'vote_latency' have been crossed"
