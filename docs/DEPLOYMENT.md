@@ -10,6 +10,15 @@ Why this combination:
 
 > Free-plan caveat: Render's free web services sleep after ~15 minutes idle and take about a minute to wake. Open the site a minute before a live session, or switch the web service to a paid instance type (no code changes).
 
+## 0. Put the code on GitHub
+
+Create an **empty public repository** named `pollsy` (no README, .gitignore or licence). Then, from the project folder:
+
+```bash
+git remote add origin https://github.com/<your-username>/pollsy.git
+git push -u origin main
+```
+
 ## 1. MongoDB Atlas (≈5 minutes)
 
 1. Create a free account at <https://www.mongodb.com/cloud/atlas> and create an **M0** cluster (any region near your Render region, e.g. AWS `us-west-2` for Render Oregon).
@@ -50,6 +59,17 @@ k6 run -e BASE_URL=https://<host> -e VUS=200 loadtest/vote-storm.js   # warm the
 ```
 
 Then, by hand: sign up → create a room → open the presenter link in another browser → join from a phone with the QR → vote → watch both screens update.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Build fails on Render | Open the deploy log; the Dockerfile builds the frontend first, so a frontend type error shows there. Re-run after fixing and pushing. |
+| `/api/ready` shows a `mongo` error | Wrong password in `MONGO_URI` (special characters must be URL-encoded — easiest is an alphanumeric password), or Atlas *Network Access* doesn't include `0.0.0.0/0`. |
+| Log says `JWT_SECRET is required in production` | The Blueprint generates it; if you created the service by hand, add a 32+ character random value. |
+| AI buttons say “off” | `GEMINI_API_KEY` missing or the service wasn't redeployed after adding it. `/api/meta` must show `"ai": true`. |
+| First load takes ~1 minute | Free instances sleep when idle. Open the site a minute before presenting, or upgrade the instance type. |
+| Share links/QR point to the wrong host | Set `PUBLIC_URL` to the address people should use (needed for custom domains). |
 
 ## Environment variables
 

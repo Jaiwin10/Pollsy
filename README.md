@@ -4,15 +4,15 @@
 
 > Built with **React + TypeScript (Bun)**, **Go + Gin**, **MongoDB** and **Redis**. All four do real work: MongoDB is the permanent record, Redis drives every live number and every broadcast.
 
-![Landing](docs/screenshots/02-landing-hero.png)
+![Landing](docs/screenshots/02-landing-hero.webp)
 
 | The liquid intro | Presenter screen | Audience phone |
 |---|---|---|
-| ![Intro](docs/screenshots/01-intro-reveal.png) | ![Presenter](docs/screenshots/30-presenter-live.png) | ![Phone](docs/screenshots/21-participant-voted.png) |
+| ![Intro](docs/screenshots/01-intro-reveal.webp) | ![Presenter](docs/screenshots/30-presenter-live.webp) | ![Phone](docs/screenshots/21-participant-voted.webp) |
 
 | Studio (poll creator) | Control centre | Recap |
 |---|---|---|
-| ![Studio](docs/screenshots/12-studio.png) | ![Control](docs/screenshots/13-control-live.png) | ![Recap](docs/screenshots/15-recap.png) |
+| ![Studio](docs/screenshots/12-studio.webp) | ![Control](docs/screenshots/13-control-live.webp) | ![Recap](docs/screenshots/15-recap.webp) |
 
 ---
 

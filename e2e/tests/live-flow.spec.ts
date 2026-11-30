@@ -13,7 +13,7 @@ import { mkdirSync } from 'node:fs'
    6  more join by typing the code  12  the session is reopened from history
 */
 
-const SHOTS = process.env.SHOTS_DIR ?? '../docs/screenshots'
+const SHOTS = process.env.SHOTS_DIR ?? 'test-results/screenshots' // set SHOTS_DIR=../docs/screenshots to refresh the docs
 mkdirSync(SHOTS, { recursive: true })
 const shot = (p: Page, name: string) => p.screenshot({ path: `${SHOTS}/${name}.png` })
 
