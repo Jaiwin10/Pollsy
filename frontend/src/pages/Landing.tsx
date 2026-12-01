@@ -13,7 +13,8 @@ import { KIND_BLURB, reducedMotion } from '../lib/format'
 const INTRO_KEY = 'pollsy.intro.v1'
 
 export default function Landing() {
-  const [intro, setIntro] = useState(() => store.get(INTRO_KEY) !== 'seen')
+  // Plays once per browser; /?intro always replays it (handy for demos).
+  const [intro, setIntro] = useState(() => new URLSearchParams(location.search).has('intro') || store.get(INTRO_KEY) !== 'seen')
   const [meta, setMeta] = useState<Meta | null>(null)
   const { user } = useAuth()
   const root = useReveal<HTMLDivElement>()
@@ -32,7 +33,11 @@ export default function Landing() {
     return () => { document.body.style.overflow = '' }
   }, [intro])
 
-  const done = () => { store.set(INTRO_KEY, 'seen'); setIntro(false) }
+  const done = () => {
+    store.set(INTRO_KEY, 'seen')
+    setIntro(false)
+    if (location.search.includes('intro')) history.replaceState(null, '', location.pathname + location.hash)
+  }
   const replay = () => { window.scrollTo({ top: 0 }); setIntro(true) }
 
   return (
