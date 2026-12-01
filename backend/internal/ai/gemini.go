@@ -30,7 +30,7 @@ type Gemini struct {
 
 // Fallbacks are tried, in order, when Google reports a model as retired or
 // unknown. "gemini-flash-latest" is Google's alias for the current Flash model.
-var Fallbacks = []string{"gemini-3.8-flash", "gemini-flash-latest"}
+var Fallbacks = []string{"gemini-3.8-flash", "gemini-flash-latest", "gemini-flash-lite-latest"}
 
 // StatusError is a non-200 reply from the Gemini API.
 type StatusError struct {
@@ -79,7 +79,20 @@ func (g *Gemini) GenerateJSON(ctx context.Context, system, prompt string, schema
 		if errors.As(err, &se) && se.Code == http.StatusBadRequest && strings.Contains(strings.ToLower(se.Msg), "think") {
 			err = g.generate(ctx, model, system, prompt, schema, out, false)
 		}
-		if errors.As(err, &se) && (se.Code == http.StatusNotFound || strings.Contains(strings.ToLower(se.Msg), "no longer available")) {
+		if errors.As(err, &se) && overloaded(se.Code) {
+			// Busy right now: one short pause and retry, then move on to the next model.
+			select {
+			case <-ctx.Done():
+				return err
+			case <-time.After(RetryPause):
+			}
+			err = g.generate(ctx, model, system, prompt, schema, out, true)
+			se = nil
+			if errors.As(err, &se) && overloaded(se.Code) {
+				continue
+			}
+		}
+		if se != nil && (se.Code == http.StatusNotFound || strings.Contains(strings.ToLower(se.Msg), "no longer available")) {
 			continue // retired or unknown model: try the next one
 		}
 		if err == nil {
@@ -90,6 +103,13 @@ func (g *Gemini) GenerateJSON(ctx context.Context, system, prompt string, schema
 		return err
 	}
 	return err
+}
+
+// RetryPause is how long to wait before retrying an overloaded model.
+var RetryPause = 1500 * time.Millisecond
+
+func overloaded(code int) bool {
+	return code == http.StatusServiceUnavailable || code == http.StatusTooManyRequests || code == http.StatusInternalServerError
 }
 
 func contains(xs []string, x string) bool {

@@ -70,7 +70,7 @@ export default function Recap() {
         <section className="card recap-pulse">
           <div className="row between wrap-row gap-8"><h2 className="h3">Live pulse</h2><span className="faint">answers, questions and joins in 10-second beats</span></div>
           <PulseRibbon buckets={rep.pulse} height={120} span={2000} />
-          {best && <p className="muted" style={{ margin: 0 }}>Most engaging moment: <b>“{best.activity.prompt}”</b> — {best.participation}% of the room answered{best.medianResponseS ? `, half of them within ${best.medianResponseS}s` : ''}.</p>}
+          {best && <p className="muted" style={{ margin: 0 }}>Most engaging moment: <b>“{best.activity.prompt}”</b> — {best.participation}% of the room answered{best.medianResponseS ? `, half of them within ${duration(Math.round(best.medianResponseS))}` : ''}.</p>}
         </section>
 
         {meta?.ai && (
@@ -101,7 +101,7 @@ export default function Recap() {
                 <div className="row gap-8 wrap-row"><span className="mono faint">{String(i + 1).padStart(2, '0')}</span><span className="chip">{KIND_LABEL[ar.activity.kind]}</span><StatusChip status={ar.activity.status} /></div>
                 <div className="row gap-16 mono faint recap-act-stats">
                   <span>{ar.results.voters} answers</span><span>{ar.participation}% participation</span>
-                  {ar.medianResponseS > 0 && <span>median {ar.medianResponseS}s</span>}
+                  {ar.medianResponseS > 0 && <span>median {duration(Math.round(ar.medianResponseS))}</span>}
                   {ar.changed > 0 && <span>{ar.changed} changed their mind</span>}
                 </div>
               </div>

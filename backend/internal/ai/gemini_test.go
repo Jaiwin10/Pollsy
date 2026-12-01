@@ -86,3 +86,28 @@ func TestThinkingFallbackAndThoughtParts(t *testing.T) {
 		t.Fatalf("unexpected request sequence: %v", bodies)
 	}
 }
+
+// An overloaded model (503) is retried once, then the next model is used.
+func TestOverloadedModelFallsThrough(t *testing.T) {
+	RetryPause = 0
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.URL.Path)
+		if strings.Contains(r.URL.Path, "busy-model") {
+			w.WriteHeader(503)
+			_, _ = w.Write([]byte(`{"error":{"code":503,"message":"This model is currently experiencing high demand."}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"{\"ok\":true}"}]}}]}`))
+	}))
+	defer srv.Close()
+	g := NewGemini("k", "busy-model")
+	g.Base = srv.URL
+	var out struct{ OK bool }
+	if err := g.GenerateJSON(context.Background(), "s", "p", map[string]any{}, &out); err != nil || !out.OK {
+		t.Fatalf("expected fallback after overload, got %v (calls %v)", err, calls)
+	}
+	if len(calls) != 3 || !strings.Contains(calls[2], Fallbacks[0]) {
+		t.Fatalf("want 2 tries on busy model then %s, got %v", Fallbacks[0], calls)
+	}
+}
