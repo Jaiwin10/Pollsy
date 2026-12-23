@@ -1,6 +1,6 @@
 # Pollsy — Your room. Your people.
 
-**Live rooms for real-time audiences.** A host opens a room, puts one code (and a QR) on the screen, and a whole audience answers from their phones — polls, multi-select, scales, rankings, word clouds, Q&A and reactions — while results pour in live on every phone, the host's control centre and a full-screen presenter view. No refresh, no app, no account to join.
+**Ask the room. Watch it answer.** Type a question on the home page and you have a live poll, with no account. Share one link, QR code or six-letter code, and every answer lands live on each phone, the host's screen and a full-screen presenter view. Build a whole session from polls, quizzes, scales, rankings, word clouds, Q&A and reactions.
 
 > Built with **React + TypeScript (Bun)**, **Go + Gin**, **MongoDB** and **Redis**. All four do real work: MongoDB is the permanent record, Redis drives every live number and every broadcast.
 
@@ -21,24 +21,25 @@
 **The core flow from the brief — create → share → vote → live results — wrapped in a session-first product:**
 
 - **Rooms, not one-off polls.** A room holds a whole run of show. The audience joins once and every question that follows appears on their phone by itself. History, analytics and exports stay with the room.
-- **Five activity types:** pick one, pick many (with max picks), scale (0–10 with end labels), rank (Borda scoring), word cloud (1–3 entries, moderation, profanity filter).
+- **Instant polls:** question and answers on the home page, live in one click. Guest hosts keep their polls for 30 days; signing up (or in) moves everything into the account.
+- **Quizzes:** right answers, a timer, up to 1,000 points weighted by speed, and a leaderboard. The answer key never leaves the server until the question closes, timing uses the server clock, and scores are derived from stored answers, so fixing a wrong key re-scores everyone.
+- **Share anywhere:** opt-in public results pages (totals only), an embeddable voting widget, and link previews that show the room's own title.
+- **Ready for strangers:** password reset by email, account deletion, sign-out on password change, room reporting, and an admin page to take rooms down.
+- **Twelve templates** and one-click *Duplicate* to run a session again.
+- **Six question types:** quiz, pick one, pick many (with max picks), scale (0–10 with end labels), rank (Borda scoring), word cloud (1–3 entries, moderation, profanity filter).
 - **Instant joining:** six-character codes without look-alike characters (`7KQ 4ZP`), QR codes, share links, optional names, rejoin on the same device keeps the same identity (one vote per person per question).
 - **Host Studio:** run-of-show list with drag reordering, a type-aware editor that reveals advanced options only when asked (timer, result visibility, anonymity, answer changes), a live phone preview, duplicate/delete, templates for first-time hosts.
 - **Control centre:** launch / pause / resume / close / reopen, *next* in one tap, hide results on the big screen, keyboard shortcuts (`N` `P` `C` `H`), live participation meter, presence, Live Pulse, Q&A moderation queue, word hiding.
-- **Presenter mode:** a separate read-only screen link (no login on the projector laptop), giant type, QR + code, live headcount, liquid result vessels, floating reactions, spotlighted questions, a burst when a question closes and the winner is stamped **ROOM’S PICK**.
+- **Presenter mode:** a separate read-only screen link (no login on the projector laptop), giant type, QR + code, live headcount, liquid result vessels, floating reactions, spotlighted questions, a burst when a question closes and the winner is stamped as the room’s pick.
 - **Audience extras:** live reactions (rate-limited), Q&A with one upvote per person and optional pre-moderation, “you're with 62% of the room” feedback, haptics.
 - **Analytics:** per-room recap (joined, engaged %, participation per question, median response time, answers changed, Live Pulse timeline, questions, reactions), a dashboard with an engagement calendar, search and filters, and **CSV exports** (results and raw answers).
 - **Optional AI (Google Gemini):** draft activities from a topic or pasted notes, a wording check that flags leading/ambiguous/overlapping questions and suggests a fix, and an AI recap written only from the room's real results. Everything is editable; nothing is saved without the host choosing it. With no API key the product works fully and the AI buttons say they're off.
 
-## The signature: liquid consensus
+## The signature: a crowd becomes an answer
 
-The first visit opens on a cream “membrane” carrying the line *Welcome to a better way to bring people together.* Moving the pointer stirs a **real fluid simulation** (WebGL2 stable-fluids: advection, vorticity confinement, a Jacobi pressure solve). Its dye isn't drawn as colour — it's a **mask**: where the fluid moves, the membrane dissolves and the *actual* landing page underneath shows through, while the welcome type ripples and an iridescent rim marks the edge. Holding down pours; the opening floods outward and the product takes over.
+The home page is run by a crowd: about 1,100 tiny people on one canvas who scatter from your cursor and run into formation. As you type a question and its answers, they line up as *your* poll. Scroll, and the same crowd forms a quiz podium, a scale, a ranking and a word cloud. In a real room the idea becomes literal: the waiting screen and the big screen show one little person for each person who has actually joined.
 
-The same idea runs through the product: every answer is a **vessel that fills with liquid** as votes arrive, each vote drops in as a droplet, and when voting closes the winning answer is stamped as the room's pick.
-
-The intro is never a wall: *Skip* and a room-code field are there from the first frame, `Esc` skips, `Enter` pours, it shows once per browser (replayable from the footer), shared join links bypass it entirely, and reduced-motion or no-WebGL visitors get a calm static version.
-
-Every screen sits on a **light, continuously moving background** — flowing colour fields with deep indigo currents and minimal floating figures — with frosted-glass cards whose gradient borders slowly rotate, and a few dark panels for contrast. Design system: light glass + midnight-ink panels, acid lime as the single “live” signal colour, a reserved data palette for answers; **Syne** (display), **Instrument Sans** (text), **JetBrains Mono** (codes and numbers), self-hosted. See [docs/DESIGN.md](docs/DESIGN.md).
+The earlier liquid intro still opens the site on computers (skippable, shown once, replayable at `/?intro`), and answers are still vessels that fill as votes arrive. See [docs/DESIGN.md](docs/DESIGN.md).
 
 ---
 

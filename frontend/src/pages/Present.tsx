@@ -3,8 +3,10 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { api } from '../lib/api'
 import { useCountdown, useLiveRoom, type LiveEvent } from '../lib/live'
-import type { PulseBucket, Snapshot } from '../lib/types'
-import { colorFor, formatCode, KIND_LABEL } from '../lib/format'
+import type { Activity, PulseBucket, Snapshot } from '../lib/types'
+import { colorFor, formatCode, KIND_LABEL, plural } from '../lib/format'
+import { RoomCrowd } from '../components/Crowd'
+import { Leaderboard } from '../components/Leaderboard'
 import { AnimatedNumber, ResultsView } from '../components/Results'
 import { ConnBadge, Countdown, FloatLayer, Mark, PulseRibbon, QR, useFloaters } from '../components/ui'
 
@@ -44,7 +46,7 @@ export default function Present() {
     return () => { window.removeEventListener('pointermove', wake); window.removeEventListener('keydown', keys); window.clearTimeout(t) }
   }, [])
 
-  if (live.gone) return <div className="present center-screen"><h1 className="h1">This screen link has expired.</h1><p className="muted">{live.gone}</p></div>
+  if (live.gone) return <div className="present center-screen"><h1 className="h1">This screen link has expired</h1><p className="muted">{live.gone}</p></div>
   if (!snap) return <div className="present center-screen"><Mark size={64} /><p className="faint mono">Connecting to {formatCode(code)}…</p></div>
 
   const { room, activity: a, results } = snap
@@ -52,12 +54,13 @@ export default function Present() {
   const joinURL = `${location.origin}/j/${room.code}?via=qr`
   const spotlight = snap.questions.find((q) => q.spotlight && q.status === 'open')
   const lobby = !a || room.status === 'draft'
+  const quizDone = a?.kind === 'quiz' && a.status === 'closed'
 
   return (
     <div className={`present ${idle ? 'idle' : ''}`} style={{ ['--accent' as any]: `var(--${room.settings.accent || 'lime'})` }}>
       <header className="pr-head">
         <div className="row gap-16"><Mark size={40} /><span className="pr-room">{room.title}</span></div>
-        {!lobby && (
+        {!lobby && room.status !== 'ended' && (
           <div className="pr-join">
             <span className="faint">Join at <b>{joinHost}/join</b> with</span>
             <span className="pr-code mono">{formatCode(room.code)}</span>
@@ -66,18 +69,19 @@ export default function Present() {
         )}
       </header>
 
+      {lobby && room.status !== 'ended' && <RoomCrowd online={snap.online} />}
       <main className="pr-main">
         <AnimatePresence mode="wait">
           {room.status === 'ended' ? (
             <motion.section key="ended" className="pr-lobby" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-              <h1 className="display pr-big">That's a wrap.</h1>
-              <p className="pr-sub">Thanks, {snap.room.joined} {snap.room.joined === 1 ? 'person' : 'people'}. Every voice counted.</p>
+              {snap.leaderboard ? <Leaderboard lb={snap.leaderboard} title="Final standings" size="xl" limit={5} /> : <h1 className="display pr-big">Thank you.</h1>}
+              <p className="pr-sub">{plural(snap.room.joined, 'person', 'people')} took part.</p>
             </motion.section>
           ) : lobby ? (
             <motion.section key="lobby" className="pr-lobby" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -30 }}>
               <div className="pr-lobby-grid">
                 <div>
-                  <p className="eyebrow">Join the room</p>
+                  <p className="pr-sub">Join at</p>
                   <h1 className="display pr-big">{joinHost}<span className="lime">/join</span></h1>
                   <p className="pr-code-xl mono">{formatCode(room.code)}</p>
                   <p className="pr-sub"><AnimatedNumber value={snap.online} /> {snap.online === 1 ? 'person is' : 'people are'} here</p>
@@ -98,15 +102,18 @@ export default function Present() {
                 <Countdown left={left} total={a!.settings.timerSec} big />
               </div>
               <h1 className="pr-prompt">{a!.prompt}</h1>
-              <div className="pr-results">
-                {a!.screenHidden || !results?.options && !results?.scale && !results?.words ? (
+              {quizDone && a!.settings.explain && <p className="pr-explain">{a!.settings.explain}</p>}
+              <div className={`pr-results ${quizDone && snap.leaderboard ? 'with-lb' : ''}`}>
+                {a!.kind === 'quiz' && !quizDone ? <QuizWaiting a={a!} voters={results?.voters ?? 0} online={snap.online} />
+                  : a!.screenHidden || !results?.options && !results?.scale && !results?.words ? (
                   <div className="pr-hidden">
                     <span className="num pr-count"><AnimatedNumber value={results?.voters ?? 0} /></span>
-                    <span className="pr-sub">answers in · results under wraps</span>
+                    <span className="pr-sub">{(results?.voters ?? 0) === 1 ? 'answer' : 'answers'} in. Results are hidden for now.</span>
                   </div>
                 ) : (
-                  <ResultsView activity={a!} results={results} size="xl" />
+                  <ResultsView activity={a!} results={results} size="xl" orientation={quizDone && snap.leaderboard ? 'horizontal' : undefined} />
                 )}
+                {quizDone && snap.leaderboard && <Leaderboard lb={snap.leaderboard} size="xl" limit={5} />}
               </div>
             </motion.section>
           )}
@@ -138,6 +145,16 @@ export default function Present() {
       </AnimatePresence>
       <FloatLayer items={floaters.items} />
       <Burst k={burst} />
+    </div>
+  )
+}
+
+/** While a quiz question runs the screen shows the choices, never the split. */
+function QuizWaiting({ a, voters, online }: { a: Activity; voters: number; online: number }) {
+  return (
+    <div className="quiz-wait">
+      <ul>{(a.options ?? []).map((o, i) => <li key={o.id} style={{ ['--c' as any]: colorFor(i) }}><span className="opt-key">{String.fromCharCode(65 + i)}</span>{o.label}</li>)}</ul>
+      <p className="pr-sub"><b className="num"><AnimatedNumber value={voters} /></b> of {Math.max(voters, online)} answered</p>
     </div>
   )
 }

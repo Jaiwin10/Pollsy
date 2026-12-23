@@ -60,6 +60,16 @@ k6 run -e BASE_URL=https://<host> -e VUS=200 loadtest/vote-storm.js   # warm the
 
 Then, by hand: sign up → create a room → open the presenter link in another browser → join from a phone with the QR → vote → watch both screens update.
 
+## 5. Opening it to the public
+
+| Do this | Why |
+|---|---|
+| Move the web service off Render's free plan | Free instances sleep after about 15 minutes, and a 100-person test there took about 8 s per vote |
+| Set `RESEND_API_KEY` and `MAIL_FROM` ([resend.com](https://resend.com), needs a domain you own) | Turns on password reset by email. Without it, people who forget a password are locked out |
+| Create your own account, **then** set `ADMIN_EMAILS` to its address | Unlocks `/app/admin` for reports and take-downs. Emails aren't verified, so claim the address first |
+| Add a custom domain and set `PUBLIC_URL` to it | Used in share links, previews and reset emails |
+| Watch storage on Atlas | The free tier holds 512 MB. Guest data is removed after 30 days |
+
 ## Troubleshooting
 
 | Symptom | Fix |
@@ -85,6 +95,8 @@ See `.env.example` for the full list. Production essentials:
 | `ALLOWED_ORIGINS` | optional | Comma-separated; defaults to `PUBLIC_URL` |
 | `GEMINI_API_KEY` | optional | Enables AI features |
 | `STATIC_DIR` | set in the image | `/app/public` |
+
+Optional for a public site: `RESEND_API_KEY` and `MAIL_FROM` (reset email), `ADMIN_EMAILS` (who can open `/app/admin`), `RL_QUICK_PER_HOUR` (guest sessions and instant polls per IP, default 60).
 
 ## Other ways to run it
 

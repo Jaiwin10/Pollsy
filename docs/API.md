@@ -28,6 +28,21 @@ Unknown JSON fields are rejected (`400 bad_json`), bodies over 64 KB return `413
 | POST | `/auth/logout` | — | `204`, cookie cleared |
 | GET | `/auth/me` | — | `{user}` or `401` |
 
+## Public launch endpoints
+
+| Method and path | Who | What |
+|---|---|---|
+| `POST /api/auth/guest` | anyone | Start a guest session (or return the current one) |
+| `POST /api/quick` `{prompt, options[], multi?}` | anyone | Create and launch a one-question room |
+| `GET /api/results/:code` | anyone | Public results; 404 unless the host shares them |
+| `POST /api/auth/forgot` `{email}`, `POST /api/auth/reset` `{token, password}` | anyone | Password reset. `forgot` answers the same whether or not the account exists |
+| `PATCH /api/account`, `POST /api/account/password`, `POST /api/account/delete` | host | Manage the account |
+| `POST /api/rooms/:id/duplicate` | host | Copy a room without its answers |
+| `POST /api/live/report` `{reason}` | participant | Flag the room |
+| `GET /api/admin`, `POST /api/admin/rooms/:id` `{blocked}` | admin | Totals, reports and take-downs; 404 for everyone else |
+
+Quiz activities use `kind: "quiz"` with `settings.correct` (option IDs) and `settings.explain`. Both are stripped from everything participants and screens receive until the question closes. Snapshots then include `leaderboard`.
+
 ## Rooms (host)
 
 | Method | Path | Notes |

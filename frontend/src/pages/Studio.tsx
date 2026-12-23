@@ -6,16 +6,22 @@ import { Confirm, Empty, Modal, QR, Spinner, StatusChip } from '../components/ui
 import { Answer } from './Participant'
 import { api, ApiError, errMsg } from '../lib/api'
 import { useToast } from '../lib/toast'
+import { useAuth } from '../lib/auth'
 import type { Activity, ActivityInput, HostRoom, Kind, Meta, Option, Suggestion, Visibility } from '../lib/types'
-import { colorFor, formatCode, joinUrl, KIND_BLURB, KIND_LABEL, presentUrl } from '../lib/format'
+import { colorFor, embedCode, formatCode, joinUrl, KIND_BLURB, KIND_LABEL, plural, presentUrl, resultsUrl } from '../lib/format'
+import { Icon } from '../components/icons'
+import { newOptionId } from '../lib/templates'
+import { ThinkingOrb } from 'thinking-orbs'
+import { BorderBeam } from 'border-beam'
 
-const KINDS: Kind[] = ['choice', 'multi', 'scale', 'rank', 'words']
-const KIND_ICON: Record<Kind, string> = { choice: '◉', multi: '☑', scale: '⋯', rank: '↕', words: '☁' }
+const KINDS: Kind[] = ['choice', 'quiz', 'multi', 'scale', 'rank', 'words']
+const WITH_OPTIONS: Kind[] = ['choice', 'multi', 'rank', 'quiz']
 
 function blank(kind: Kind): ActivityInput {
   const settings = { anonymous: true, allowChange: true, results: 'live' as Visibility, timerSec: 0 }
   switch (kind) {
     case 'scale': return { kind, prompt: '', options: [], settings: { ...settings, scaleMin: 1, scaleMax: 5, minLabel: '', maxLabel: '' } }
+    case 'quiz': return { kind, prompt: '', options: [0, 1, 2, 3].map(() => ({ id: newOptionId(), label: '' })), settings: { ...settings, anonymous: false, allowChange: false, results: 'on_close', timerSec: 20, correct: [], explain: '' } }
     case 'words': return { kind, prompt: '', options: [], settings: { ...settings, maxWords: 1 } }
     case 'multi': return { kind, prompt: '', options: [{ id: '', label: '' }, { id: '', label: '' }, { id: '', label: '' }], settings: { ...settings, maxPicks: 2 } }
     default: return { kind, prompt: '', options: [{ id: '', label: '' }, { id: '', label: '' }, { id: '', label: '' }], settings }
@@ -28,7 +34,7 @@ function toInput(a: Activity): ActivityInput {
 
 /** Convert an editor draft into what the API expects (drop empty trailing options). */
 function clean(d: ActivityInput): ActivityInput {
-  const options = ['choice', 'multi', 'rank'].includes(d.kind) ? d.options.filter((o) => o.label.trim()) : []
+  const options = WITH_OPTIONS.includes(d.kind) ? d.options.filter((o) => o.label.trim()) : []
   return { ...d, options }
 }
 
@@ -152,7 +158,7 @@ export default function Studio() {
       <div className="row gap-8">
         <button className="btn btn-ghost btn-sm hide-sm" onClick={() => setModal('share')}>Share</button>
         <a className="btn btn-ghost btn-sm hide-sm" href={presentUrl(room.code, room.presenterKey)} target="_blank" rel="noreferrer">Present ↗</a>
-        <button className="btn btn-lime btn-sm" onClick={goLive}>{room.status === 'live' ? 'Control center →' : 'Go live →'}</button>
+        <button className="btn btn-lime btn-sm" onClick={goLive}>{room.status === 'live' ? 'Control center' : 'Go live'}</button>
       </div>
     }>
       <div className="wrap-wide studio">
@@ -167,6 +173,7 @@ export default function Studio() {
           </div>
         </div>
 
+        <GuestNote />
         <div className="studio-grid">
           {/* run of show */}
           <aside className="runlist" aria-label="Run of show">
@@ -176,7 +183,7 @@ export default function Studio() {
                 <Reorder.Item key={a.id} value={a} className={`run-item ${sel === a.id ? 'on' : ''}`} whileDrag={{ scale: 1.03, boxShadow: '0 20px 40px rgba(0,0,0,.4)' }}>
                   <button className="run-btn" onClick={() => void select(a.id)}>
                     <span className="run-n mono">{String(i + 1).padStart(2, '0')}</span>
-                    <span className="grow run-text"><span className="run-kind">{KIND_ICON[a.kind]} {KIND_LABEL[a.kind]}</span><span className="run-prompt">{a.prompt}</span></span>
+                    <span className="grow run-text"><span className="run-kind"><Icon name={a.kind} size={14} /> {KIND_LABEL[a.kind]}</span><span className="run-prompt">{a.prompt}</span></span>
                     {a.status !== 'draft' && <StatusChip status={a.status} />}
                   </button>
                 </Reorder.Item>
@@ -184,16 +191,16 @@ export default function Studio() {
             </Reorder.Group>
             {sel === 'new' && <div className="run-item on ghost"><span className="run-n mono">{String(acts.length + 1).padStart(2, '0')}</span><span className="run-prompt">{draft.prompt || 'New activity'}</span></div>}
             <div className="add-grid">
-              {KINDS.map((k) => <button key={k} className="add-kind" onClick={() => void addNew(k)} title={KIND_BLURB[k]}><span>{KIND_ICON[k]}</span>{KIND_LABEL[k]}</button>)}
+              {KINDS.map((k) => <button key={k} className="add-kind" onClick={() => void addNew(k)} title={KIND_BLURB[k]}><Icon name={k} size={16} />{KIND_LABEL[k]}</button>)}
             </div>
             <button className="btn btn-ghost btn-sm btn-block ai-btn" onClick={() => setModal('ai')} disabled={!meta?.ai} title={meta?.ai ? 'Draft questions from a topic' : 'AI is not enabled on this deployment'}>
-              ✺ Draft with AI{!meta?.ai && <span className="faint"> (off)</span>}
+              <Icon name="spark" /> Draft with AI{!meta?.ai && <span className="faint"> (off)</span>}
             </button>
           </aside>
 
           {/* editor */}
           <section className="editor card" aria-label="Activity editor">
-            <Editor draft={draft} edit={edit} locked={!!current && current.status !== 'draft'} aiOn={!!meta?.ai} onApply={(s) => { setDraft({ ...s, options: s.options.map((o, i) => ({ id: draft.options[i]?.id ?? '', label: o.label })) }); setDirty(true) }} />
+            <Editor draft={draft} edit={edit} locked={!!current && current.status !== 'draft'} aiOn={!!meta?.ai} onApply={(s) => { setDraft({ ...s, options: (s.options ?? []).map((o, i) => ({ id: draft.options[i]?.id ?? '', label: o.label })) }); setDirty(true) }} />
             {err && <p className="error-text" role="alert">{err}</p>}
             <div className="editor-foot">
               <div className="row gap-8">
@@ -202,7 +209,7 @@ export default function Studio() {
               </div>
               <div className="row gap-12">
                 <span className="faint mono save-state" aria-live="polite">{saving ? 'Saving…' : dirty ? 'Unsaved' : sel === 'new' ? 'Not saved yet' : 'All saved'}</span>
-                <button className="btn btn-lime" onClick={() => void save()} disabled={saving || (!dirty && sel !== 'new')}>{sel === 'new' ? 'Add to room' : 'Save'} <span className="kbd hide-sm">⌘S</span></button>
+                <button className="btn btn-lime" onClick={() => void save()} disabled={saving || (!dirty && sel !== 'new')}>{sel === 'new' ? 'Add to room' : 'Save changes'} <span className="kbd hide-sm">⌘S</span></button>
               </div>
             </div>
           </section>
@@ -219,7 +226,7 @@ export default function Studio() {
                 <PreviewAnswer draft={draft} />
               </div>
             </div>
-            <p className="hint center">Exactly what your audience sees. Tap around — nothing is submitted.</p>
+            <p className="hint center">What your audience sees. Tap around, nothing is sent.</p>
           </aside>
         </div>
       </div>
@@ -233,13 +240,20 @@ export default function Studio() {
   )
 }
 
+/** Guests can do everything; this just tells them how to keep it. */
+export function GuestNote() {
+  const { user } = useAuth()
+  if (!user?.guest) return null
+  return <p className="guest-note">You’re trying Pollsy as a guest, so this room is kept for 30 days. <Link className="link" to={`/signup?next=${encodeURIComponent(location.pathname)}`}>Create a free account</Link> to keep it.</p>
+}
+
 function PreviewAnswer({ draft }: { draft: ActivityInput }) {
   const toast = useToast()
   const a = useMemo<Activity>(() => ({
     id: 'preview', order: 0, kind: draft.kind, prompt: draft.prompt, status: 'live', screenHidden: false,
     options: clean(draft).options.map((o, i) => ({ id: o.id || `p${i}`, label: o.label })), settings: draft.settings,
   }), [draft])
-  if (['choice', 'multi', 'rank'].includes(draft.kind) && (a.options?.length ?? 0) < 2) return <p className="faint" style={{ fontSize: 13 }}>Add at least two options to preview.</p>
+  if (WITH_OPTIONS.includes(draft.kind) && (a.options?.length ?? 0) < 2) return <p className="faint" style={{ fontSize: 13 }}>Add at least two options to preview.</p>
   return <Answer key={JSON.stringify(a.options) + a.kind + (a.settings.maxWords ?? '')} a={a} busy={false} onSubmit={() => toast('Preview only — nothing was sent.')} />
 }
 
@@ -253,8 +267,8 @@ function Editor({ draft, edit, locked, aiOn, onApply }: { draft: ActivityInput; 
   const set = (patch: Partial<ActivityInput['settings']>) => edit((d) => ({ ...d, settings: { ...d.settings, ...patch } }))
   const setOpt = (i: number, label: string) => edit((d) => ({ ...d, options: d.options.map((o, j) => (j === i ? { ...o, label } : o)) }))
   const addOpt = (focus = true) => {
-    if (draft.options.length >= 10) return
-    edit((d) => ({ ...d, options: [...d.options, { id: '', label: '' }] }))
+    if (draft.options.length >= maxOpts) return
+    edit((d) => ({ ...d, options: [...d.options, { id: d.kind === 'quiz' ? newOptionId() : '', label: '' }] }))
     if (focus) window.setTimeout(() => optRefs.current[draft.options.length]?.focus(), 30)
   }
   const moveOpt = (i: number, dir: number) => edit((d) => {
@@ -263,13 +277,15 @@ function Editor({ draft, edit, locked, aiOn, onApply }: { draft: ActivityInput; 
     const o = [...d.options];[o[i], o[j]] = [o[j], o[i]]
     return { ...d, options: o }
   })
-  const delOpt = (i: number) => edit((d) => ({ ...d, options: d.options.filter((_, j) => j !== i) }))
+  const delOpt = (i: number) => edit((d) => ({ ...d, options: d.options.filter((_, j) => j !== i), settings: { ...d.settings, correct: d.settings.correct?.filter((c) => c !== d.options[i].id) } }))
+  const maxOpts = draft.kind === 'rank' ? 8 : draft.kind === 'quiz' ? 6 : 10
+  const mark = (oid: string) => set({ correct: s.correct?.includes(oid) ? s.correct.filter((c) => c !== oid) : [...(s.correct ?? []), oid] })
   const switchKind = (k: Kind) => edit((d) => {
     const b = blank(k)
     const keep: Option[] = d.options.filter((o) => o.label.trim())
-    return { ...b, prompt: d.prompt, description: d.description, options: ['choice', 'multi', 'rank'].includes(k) ? (keep.length >= 2 ? keep : b.options) : [], settings: { ...b.settings, anonymous: d.settings.anonymous, results: d.settings.results, timerSec: d.settings.timerSec, allowChange: d.settings.allowChange } }
+    return { ...b, prompt: d.prompt, description: d.description, options: WITH_OPTIONS.includes(k) ? (keep.length >= 2 ? keep.map((o) => ({ ...o, id: k === 'quiz' ? o.id || newOptionId() : o.id })) : b.options) : [], settings: k === 'quiz' || d.kind === 'quiz' ? b.settings : { ...b.settings, anonymous: d.settings.anonymous, results: d.settings.results, timerSec: d.settings.timerSec, allowChange: d.settings.allowChange } }
   })
-  const hasOptions = ['choice', 'multi', 'rank'].includes(draft.kind)
+  const hasOptions = WITH_OPTIONS.includes(draft.kind)
 
   return (
     <div className="stack gap-24">
@@ -277,7 +293,7 @@ function Editor({ draft, edit, locked, aiOn, onApply }: { draft: ActivityInput; 
         {KINDS.map((k) => (
           <button key={k} role="radio" aria-checked={draft.kind === k} className={`kind-tile ${draft.kind === k ? 'on' : ''}`} disabled={locked && draft.kind !== k}
             onClick={() => switchKind(k)} title={KIND_BLURB[k]}>
-            <span className="kind-ico">{KIND_ICON[k]}</span><span>{KIND_LABEL[k]}</span>
+            <span className="kind-ico"><Icon name={k} size={22} /></span><span>{KIND_LABEL[k]}</span>
           </button>
         ))}
       </div>
@@ -301,13 +317,15 @@ function Editor({ draft, edit, locked, aiOn, onApply }: { draft: ActivityInput; 
 
       {hasOptions && (
         <div className="field">
-          <span className="label">Answers {draft.kind === 'rank' ? '(people will order these)' : ''}</span>
+          <span className="label">Answers {draft.kind === 'rank' ? '(people will order these)' : draft.kind === 'quiz' ? '(tick the right one)' : ''}</span>
           <AnimatePresence initial={false}>
             {draft.options.map((o, i) => (
               <motion.div key={i} className="opt-edit" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
-                <span className="opt-dot" style={{ background: colorFor(i) }} aria-hidden="true" />
+                {draft.kind === 'quiz'
+                  ? <button type="button" className={`opt-right ${s.correct?.includes(o.id) ? 'on' : ''}`} aria-pressed={!!s.correct?.includes(o.id)} aria-label={`Option ${i + 1} is a right answer`} onClick={() => mark(o.id)}><Icon name="check" size={16} /></button>
+                  : <span className="opt-dot" style={{ background: colorFor(i) }} aria-hidden="true" />}
                 <input ref={(el) => { optRefs.current[i] = el }} className="input" value={o.label} maxLength={80} placeholder={`Option ${String.fromCharCode(65 + i)}`}
-                  aria-label={`Option ${i + 1}`} disabled={locked && !!o.id}
+                  aria-label={`Option ${i + 1}`} disabled={locked && draft.kind !== 'quiz' && !!o.id}
                   onChange={(e) => setOpt(i, e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (i === draft.options.length - 1) addOpt(); else optRefs.current[i + 1]?.focus() } }} />
                 {!locked && (
@@ -320,8 +338,14 @@ function Editor({ draft, edit, locked, aiOn, onApply }: { draft: ActivityInput; 
               </motion.div>
             ))}
           </AnimatePresence>
-          {!locked && draft.options.length < (draft.kind === 'rank' ? 8 : 10) && <button className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => addOpt()}>+ Add option</button>}
+          {!locked && draft.options.length < maxOpts && <button className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => addOpt()}>+ Add option</button>}
         </div>
+      )}
+
+      {draft.kind === 'quiz' && (
+        <div className="field"><label htmlFor="explain">Why it’s right (optional)</label>
+          <input id="explain" className="input" maxLength={240} value={s.explain ?? ''} onChange={(e) => set({ explain: e.target.value })} />
+          <span className="hint">Shown with the answer once voting closes.</span></div>
       )}
 
       {draft.kind === 'multi' && (
@@ -352,15 +376,15 @@ function Editor({ draft, edit, locked, aiOn, onApply }: { draft: ActivityInput; 
         </Setting>
       )}
 
-      <Setting label="Timer" hint="Voting closes itself when it hits zero.">
-        <div className="seg">{[[0, 'Off'], [15, '15s'], [30, '30s'], [60, '1m'], [120, '2m'], [300, '5m']].map(([v, l]) => <button key={v} aria-pressed={s.timerSec === v} onClick={() => set({ timerSec: v as number })}>{l}</button>)}</div>
+      <Setting label="Timer" hint={draft.kind === 'quiz' ? 'Right answers earn up to 1,000 points. Quicker is worth more.' : 'Voting closes itself when it hits zero.'}>
+        <div className="seg">{[[0, 'Off'], ...(draft.kind === 'quiz' ? [[10, '10s'], [20, '20s'], [30, '30s'], [60, '1m']] : [[15, '15s'], [30, '30s'], [60, '1m'], [120, '2m'], [300, '5m']])].map(([v, l]) => <button key={v} aria-pressed={s.timerSec === v} onClick={() => set({ timerSec: v as number })}>{l}</button>)}</div>
       </Setting>
 
-      <button className="disclose" aria-expanded={more} onClick={() => setMore((m) => !m)}>
+      {draft.kind !== 'quiz' && <button className="disclose" aria-expanded={more} onClick={() => setMore((m) => !m)}>
         <span>{more ? '−' : '+'}</span> Privacy & results {!more && <span className="faint">· {s.anonymous ? 'anonymous' : 'named'}, results {visLabel(s.results)}</span>}
-      </button>
+      </button>}
       <AnimatePresence initial={false}>
-        {more && (
+        {more && draft.kind !== 'quiz' && (
           <motion.div className="stack gap-24" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>
             <Setting label="Who sees results" hint="Hosts always see everything. You can also hide results on the big screen live.">
               <div className="seg">
@@ -413,12 +437,12 @@ function Critique({ draft, aiOn, onApply }: { draft: ActivityInput; aiOn: boolea
   return (
     <div className="critique">
       <div className="row between gap-12 wrap-row">
-        <span><b>✺ Wording check</b> <span className="faint">— catches leading, ambiguous or overlapping questions.</span></span>
-        <button className="btn btn-ghost btn-sm" onClick={run} disabled={busy || draft.prompt.trim().length < 3}>{busy ? 'Reading…' : res ? 'Check again' : 'Check my question'}</button>
+        <span><b className="row gap-8"><Icon name="spark" /> Wording check</b> <span className="faint">Catches leading, unclear or overlapping questions.</span></span>
+        <button className="btn btn-ghost btn-sm" onClick={run} disabled={busy || draft.prompt.trim().length < 3}>{busy ? <><ThinkingOrb state="searching" size={20} theme="light" /> Reading…</> : res ? 'Check again' : 'Check my question'}</button>
       </div>
       {res && (
         <motion.div className="stack gap-12" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-          <div className="row gap-12"><span className="num crit-score" style={{ color: res.score >= 8 ? 'var(--lime)' : res.score >= 5 ? 'var(--butter)' : 'var(--coral)' }}>{res.score}/10</span><span>{res.verdict}</span></div>
+          <div className="row gap-12"><span className="num crit-score" style={{ color: res.score >= 8 ? '#2c7a16' : res.score >= 5 ? '#96620a' : '#c23614' }}>{res.score}/10</span><span>{res.verdict}</span></div>
           {res.issues.length > 0 && <ul className="crit-issues">{res.issues.map((x, i) => <li key={i}><span className="chip">{x.type.replace(/_/g, ' ')}</span> {x.note}</li>)}</ul>}
           <div className="crit-suggest">
             <span className="eyebrow">Suggested</span>
@@ -453,6 +477,12 @@ export function ShareModal({ open, onClose, room, onRoom }: { open: boolean; onC
     try { const r = await api<{ room: HostRoom }>(`/rooms/${room.id}/presenter-key`, { body: {} }); onRoom(r.room); toast('New screen link made. Old ones stop working.', 'ok') }
     catch (e) { toast(errMsg(e), 'error') }
   }
+  const makePublic = async () => {
+    try {
+      const r = await api<{ room: HostRoom }>(`/rooms/${room.id}`, { method: 'PATCH', body: { settings: { ...room.settings, publicResults: true } } })
+      onRoom(r.room); void navigator.clipboard?.writeText(resultsUrl(room.code)); toast('Results are public. Link copied.', 'ok')
+    } catch (e) { toast(errMsg(e), 'error') }
+  }
   return (
     <Modal open={open} onClose={onClose} title="Bring people in">
       <div className="share">
@@ -464,8 +494,17 @@ export function ShareModal({ open, onClose, room, onRoom }: { open: boolean; onC
         </div>
       </div>
       <hr className="divider" style={{ margin: '20px 0' }} />
-      <span className="eyebrow">Presenter screen</span>
-      <p className="hint">A read-only big-screen view. Open it on the projector laptop — no login needed there.</p>
+      <h3 className="share-h">On your website</h3>
+      <p className="hint">Paste this where you want the poll to appear.</p>
+      <div className="row gap-8 wrap-row">
+        <button className="btn btn-ghost btn-sm" onClick={() => copy(embedCode(room.code), 'Embed code')}><Icon name="copy" size={15} /> Copy embed code</button>
+        {room.settings.publicResults
+          ? <button className="btn btn-ghost btn-sm" onClick={() => copy(resultsUrl(room.code), 'Results link')}>Copy results link</button>
+          : <button className="btn btn-ghost btn-sm" onClick={makePublic}>Share results publicly</button>}
+      </div>
+      <hr className="divider" style={{ margin: '20px 0' }} />
+      <h3 className="share-h">Presenter screen</h3>
+      <p className="hint">A read-only big-screen view. Open it on the projector laptop. No login needed there.</p>
       <div className="row gap-8 wrap-row">
         <a className="btn btn-ghost btn-sm" href={presentUrl(room.code, room.presenterKey)} target="_blank" rel="noreferrer">Open screen ↗</a>
         <button className="btn btn-ghost btn-sm" onClick={() => copy(presentUrl(room.code, room.presenterKey), 'Screen link')}>Copy screen link</button>
@@ -495,6 +534,7 @@ function SettingsModal({ open, onClose, room, onRoom }: { open: boolean; onClose
         {sw('reactions', 'Live reactions', 'Six emoji people can send any time; they float up the big screen.')}
         {sw('questions', 'Audience Q&A', 'People can post questions and upvote each other’s.')}
         {s.questions && sw('moderateQuestions', 'Approve questions first', 'New questions wait for you before anyone else sees them.')}
+        {sw('publicResults', 'Share results publicly', 'Anyone with the results link can see totals. Never names or individual answers.')}
         {sw('requireName', 'Ask for names on entry', 'Otherwise people join anonymously and can add a name later.')}
         <div className="field"><span className="label">Accent colour</span>
           <div className="row gap-8">{['lime', 'coral', 'lavender', 'cobalt', 'butter', 'pink'].map((c) => (
@@ -514,13 +554,14 @@ function AIDraftModal({ open, onClose, roomId, onAdded }: { open: boolean; onClo
   const [topic, setTopic] = useState('')
   const [count, setCount] = useState(4)
   const [tone, setTone] = useState('neutral')
+  const [mode, setMode] = useState<'poll' | 'quiz'>('poll')
   const [list, setList] = useState<(Suggestion & { on: boolean })[] | null>(null)
   const [busy, setBusy] = useState(false)
   const toast = useToast()
   const gen = async () => {
     setBusy(true)
     try {
-      const r = await api<{ suggestions: Suggestion[] }>('/ai/draft', { body: { topic, count, tone } })
+      const r = await api<{ suggestions: Suggestion[] }>('/ai/draft', { body: { topic, count, tone, mode } })
       setList(r.suggestions.map((s) => ({ ...s, on: true })))
     } catch (e) { toast(errMsg(e), 'error') } finally { setBusy(false) }
   }
@@ -540,17 +581,18 @@ function AIDraftModal({ open, onClose, roomId, onAdded }: { open: boolean; onClo
   return (
     <Modal open={open} onClose={onClose} title="Draft with AI">
       {!list ? (
-        <div className="stack gap-16">
-          <div className="field"><label htmlFor="topic">What's the session about?</label>
+        <BorderBeam active={busy} theme="light" size="md" duration={3}><div className="stack gap-16 ai-form">
+          <div className="field"><label htmlFor="topic">What’s it about?</label>
             <textarea id="topic" className="textarea" rows={4} maxLength={4000} value={topic} onChange={(e) => setTopic(e.target.value)}
-              placeholder="Paste your agenda or a paragraph from your slides — e.g. “Intro lecture on climate economics: carbon pricing, cap-and-trade, who pays.”" /></div>
+              placeholder="Paste your agenda, notes or a paragraph from your slides" /></div>
           <div className="row gap-16 wrap-row">
+            <div className="field"><span className="label">Make a</span><div className="seg">{(['poll', 'quiz'] as const).map((t) => <button key={t} type="button" aria-pressed={mode === t} onClick={() => setMode(t)}>{t}</button>)}</div></div>
             <div className="field"><span className="label">How many</span><Stepper value={count} min={1} max={8} onChange={setCount} /></div>
             <div className="field"><span className="label">Tone</span><div className="seg">{['playful', 'neutral', 'academic'].map((t) => <button key={t} aria-pressed={tone === t} onClick={() => setTone(t)}>{t}</button>)}</div></div>
           </div>
-          <p className="hint">Suggestions are drafts. Nothing is added until you pick them, and you can edit everything.</p>
-          <button className="btn btn-lime" onClick={gen} disabled={busy || topic.trim().length < 3}>{busy ? 'Thinking…' : 'Suggest activities'}</button>
-        </div>
+          <p className="hint">{mode === 'quiz' ? 'AI can get facts wrong. Check every answer before you use it.' : 'Nothing is added until you pick it, and you can edit everything.'}</p>
+          <button className="btn btn-lime" onClick={gen} disabled={busy || topic.trim().length < 3}>{busy ? <><ThinkingOrb state="composing" size={20} theme="light" /> Writing your questions…</> : 'Suggest questions'}</button>
+        </div></BorderBeam>
       ) : (
         <div className="stack gap-12">
           {list.map((s, i) => (
@@ -559,14 +601,14 @@ function AIDraftModal({ open, onClose, roomId, onAdded }: { open: boolean; onClo
               <span className="grow">
                 <span className="chip">{KIND_LABEL[s.kind]}</span>
                 <b style={{ display: 'block', margin: '6px 0 2px' }}>{s.prompt}</b>
-                {s.options?.length ? <span className="faint" style={{ fontSize: 13 }}>{s.options.map((o) => o.label).join(' · ')}</span> : null}
+                {s.options?.length ? <span className="faint" style={{ fontSize: 13 }}>{s.options.map((o) => (s.settings.correct?.includes(o.id) ? `${o.label} (right)` : o.label)).join(' · ')}</span> : null}
                 <span className="hint" style={{ display: 'block', marginTop: 4 }}>{s.why}</span>
               </span>
             </label>
           ))}
           <div className="row gap-8" style={{ justifyContent: 'flex-end' }}>
             <button className="btn btn-ghost" onClick={() => setList(null)}>Back</button>
-            <button className="btn btn-lime" onClick={add} disabled={busy || !list.some((x) => x.on)}>{busy ? 'Adding…' : `Add ${list.filter((x) => x.on).length}`}</button>
+            <button className="btn btn-lime" onClick={add} disabled={busy || !list.some((x) => x.on)}>{busy ? 'Adding…' : `Add ${plural(list.filter((x) => x.on).length, 'question')}`}</button>
           </div>
         </div>
       )}

@@ -4,6 +4,9 @@ import { motion } from 'framer-motion'
 import { AppShell } from '../components/Shell'
 import { ResultsView } from '../components/Results'
 import { Empty, PulseRibbon, Spinner, StatusChip } from '../components/ui'
+import { Leaderboard } from '../components/Leaderboard'
+import { ShareModal } from './Studio'
+import { ThinkingOrb } from 'thinking-orbs'
 import { api, errMsg } from '../lib/api'
 import { useToast } from '../lib/toast'
 import type { Meta, RoomReport } from '../lib/types'
@@ -19,6 +22,7 @@ export default function Recap() {
   const [meta, setMeta] = useState<Meta | null>(null)
   const [ins, setIns] = useState<Insights | null>(null)
   const [busy, setBusy] = useState(false)
+  const [share, setShare] = useState(false)
 
   useEffect(() => {
     api<RoomReport>(`/rooms/${id}/report`).then(setRep).catch((e) => setErr(errMsg(e)))
@@ -43,13 +47,13 @@ export default function Recap() {
       <div className="row gap-8">
         <a className="btn btn-ghost btn-sm" href={`/api/rooms/${id}/export/results.csv`} download>Results CSV</a>
         <a className="btn btn-ghost btn-sm hide-sm" href={`/api/rooms/${id}/export/answers.csv`} download>All answers CSV</a>
-        <Link className="btn btn-lime btn-sm" to={`/app/rooms/${id}/live`}>Control center</Link>
+        <button className="btn btn-ink btn-sm" onClick={() => setShare(true)}>Share</button>
       </div>
     }>
       <div className="wrap recap">
         <Link to="/app" className="faint back">← Rooms</Link>
         <header className="recap-head">
-          <p className="eyebrow">Recap · {date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · {formatCode(room.code)}</p>
+          <p className="muted">{date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · {formatCode(room.code)}</p>
           <h1 className="h1">{room.title}</h1>
           <div className="row gap-8"><StatusChip status={room.status === 'ended' ? 'ended' : room.status === 'live' ? 'live' : 'draft'} />{totals.durationS > 0 && <span className="chip">{duration(totals.durationS)}</span>}</div>
         </header>
@@ -67,6 +71,8 @@ export default function Recap() {
           ))}
         </section>
 
+        {rep.leaderboard && <section className="card"><Leaderboard lb={rep.leaderboard} title="Final standings" /></section>}
+
         <section className="card recap-pulse">
           <div className="row between wrap-row gap-8"><h2 className="h3">Live pulse</h2><span className="faint">answers, questions and joins in 10-second beats</span></div>
           <PulseRibbon buckets={rep.pulse} height={120} span={2000} />
@@ -76,8 +82,8 @@ export default function Recap() {
         {meta?.ai && (
           <section className="card insights">
             <div className="row between wrap-row gap-12">
-              <div><h2 className="h3">✺ What the room said</h2><p className="faint" style={{ margin: '4px 0 0' }}>An AI summary written only from this room’s real results.</p></div>
-              <button className="btn btn-lime btn-sm" onClick={insights} disabled={busy || !ran.length}>{busy ? 'Reading the room…' : ins ? 'Regenerate' : 'Summarise'}</button>
+              <div><h2 className="h3">What the room said</h2><p className="faint" style={{ margin: '4px 0 0' }}>An AI summary written only from this room’s real results.</p></div>
+              <button className="btn btn-lime btn-sm" onClick={insights} disabled={busy || !ran.length}>{busy ? <><ThinkingOrb state="working" size={20} theme="light" /> Reading the room…</> : ins ? 'Regenerate' : 'Summarise'}</button>
             </div>
             {ins && (
               <motion.div className="insights-body" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
@@ -130,6 +136,7 @@ export default function Recap() {
           </section>
         )}
       </div>
+      <ShareModal open={share} onClose={() => setShare(false)} room={room} onRoom={(r) => setRep((x) => (x ? { ...x, room: r } : x))} />
     </AppShell>
   )
 }

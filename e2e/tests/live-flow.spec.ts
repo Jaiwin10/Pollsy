@@ -194,3 +194,79 @@ test('mobile join screen and bad codes', async ({ browser }) => {
   await expect(page.getByRole('alert')).toContainText(/couldn't find a room/i)
   await shot(page, '23-join-mobile')
 })
+
+test('a stranger starts a poll from the home page, shares it, then signs up and keeps it', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  await ctx.addInitScript(() => localStorage.setItem('pollsy.intro.v1', 'seen'))
+  const h = await ctx.newPage()
+  await h.goto('/')
+  await h.getByRole('button', { name: 'Start this poll' }).click()
+  await expect(h.getByRole('alert')).toContainText('Type your question first')
+  await h.getByLabel('Your question').fill('Tea or coffee?')
+  await h.getByLabel('Answer 1').fill('Tea')
+  await h.getByLabel('Answer 2').fill('Coffee')
+  await h.getByRole('button', { name: 'Start this poll' }).click()
+  await expect(h).toHaveURL(/\/app\/rooms\/[a-f0-9]{24}\/poll$/)
+  const url = 'http://' + (await h.locator('.poll-url').innerText()).trim()
+  const path = new URL(url).pathname
+
+  const { page: p } = await phone(browser)
+  await p.goto(path)
+  await p.locator('.opt', { hasText: 'Tea' }).click()
+  await expect(p.getByText('Counted.')).toBeVisible()
+  await expect(h.locator('.poll-count')).toContainText('1 vote')
+
+  // The embed works inside another site's page, and the results page is public.
+  const code = path.split('/').pop()!
+  const other = await (await browser.newContext()).newPage()
+  await other.goto(`/results/${code}`)
+  await expect(other.getByRole('heading', { name: 'Tea or coffee?' })).toBeVisible()
+  await other.goto(`/embed/${code}`)
+  await other.locator('.opt', { hasText: 'Coffee' }).click()
+  await expect(h.locator('.poll-count')).toContainText('2 votes')
+
+  // Signing up keeps the poll.
+  await h.getByRole('link', { name: 'Create free account' }).click()
+  await h.getByLabel('Your name').fill('Noor')
+  await h.getByLabel('Email').fill(`noor-${stamp}@example.com`)
+  await h.getByLabel('Password', { exact: true }).fill('correct-horse-43')
+  await h.getByRole('button', { name: 'Create account' }).click()
+  await expect(h).toHaveURL(/\/poll$/)
+  await expect(h.locator('.poll-count')).toContainText('2 votes')
+  await expect(h.locator('.poll-keep')).toHaveCount(0)
+})
+
+test('quiz: the answer stays secret until time is up, then scores appear everywhere', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const h = await ctx.newPage()
+  await h.goto('/templates')
+  await h.locator('#science').getByRole('button', { name: 'Use this template' }).click()
+  await expect(h).toHaveURL(/\/app\/rooms\/[a-f0-9]{24}$/)
+  const id = h.url().split('/').pop()!
+  const { room } = await (await h.request.get(`/api/rooms/${id}`)).json()
+  await expect(h.locator('.opt-right.on')).toHaveCount(1)
+  await h.getByRole('button', { name: 'Go live' }).click()
+
+  const winner = (await phone(browser)).page, loser = (await phone(browser)).page
+  const heard: string[] = []
+  loser.on('websocket', (ws) => ws.on('framereceived', (f) => heard.push(String(f.payload))))
+  for (const p of [winner, loser]) { await p.goto(`/j/${room.code}`); await expect(p.getByText('You’re in')).toBeVisible() }
+  const screen = await (await browser.newContext({ viewport: { width: 1920, height: 1080 } })).newPage()
+  await screen.goto(`/present/${room.code}?k=${encodeURIComponent(room.presenterKey)}`)
+  await h.getByRole('button', { name: /^Launch “Which planet/ }).click()
+  await winner.locator('.opt', { hasText: 'Jupiter' }).click()
+  await loser.locator('.opt', { hasText: 'Mars' }).click()
+  await expect(loser.getByText('Locked in.')).toBeVisible()
+  await expect(screen.locator('.quiz-wait')).toContainText('2 of 2 answered')
+  expect(heard.join('')).not.toContain('"correct":[')
+
+  await h.getByRole('button', { name: 'Close voting' }).click()
+  await h.getByRole('button', { name: /close & lock results/i }).click()
+  await expect(winner.getByText('Right!')).toBeVisible()
+  await expect(loser.getByText('The answer was Jupiter.')).toBeVisible()
+  await expect(screen.locator('.lb-row')).toHaveCount(2)
+  await expect(loser.locator('.lb-row.me')).toBeVisible()
+  await h.getByRole('button', { name: 'End session' }).click()
+  await h.getByRole('button', { name: 'End session' }).last().click()
+  await expect(winner.getByText('You won!')).toBeVisible()
+})

@@ -7,8 +7,9 @@ import { api, errMsg } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useToast } from '../lib/toast'
 import type { HostRoom, Overview } from '../lib/types'
-import { fmtNum, formatCode, presentUrl, timeAgo } from '../lib/format'
-import { TEMPLATES, type Template } from '../lib/templates'
+import { fmtNum, formatCode, timeAgo } from '../lib/format'
+import { createFromTemplate, TEMPLATES, type Template } from '../lib/templates'
+import { GuestNote } from './Studio'
 
 export default function Dashboard() {
   const { user } = useAuth()
@@ -38,13 +39,17 @@ export default function Dashboard() {
   const create = async (tpl?: Template) => {
     setCreating(tpl?.id ?? 'blank')
     try {
-      const r = await api<{ room: HostRoom }>('/rooms', { body: { title: tpl ? tpl.title : 'Untitled room' } })
-      if (tpl) for (const a of tpl.activities) await api(`/rooms/${r.room.id}/activities`, { body: a })
-      nav(`/app/rooms/${r.room.id}`)
+      const room = tpl ? await createFromTemplate(tpl) : (await api<{ room: HostRoom }>('/rooms', { body: { title: 'Untitled room' } })).room
+      nav(`/app/rooms/${room.id}`)
     } catch (e) {
       toast(errMsg(e), 'error')
       setCreating(null)
     }
+  }
+
+  const duplicate = async (r: HostRoom) => {
+    try { const d = await api<{ room: HostRoom }>(`/rooms/${r.id}/duplicate`, { body: {} }); toast('Copied without the answers. Ready to run again.', 'ok'); nav(`/app/rooms/${d.room.id}`) }
+    catch (e) { toast(errMsg(e), 'error') }
   }
 
   const remove = async () => {
@@ -67,8 +72,8 @@ export default function Dashboard() {
     <AppShell actions={<button className="btn btn-lime btn-sm" onClick={() => create()} disabled={!!creating}>{creating === 'blank' ? 'Creating…' : '+ New room'}</button>}>
       <div className="wrap dash">
         <section className="dash-hero">
-          <p className="eyebrow">{greet}, {user?.name.split(' ')[0]}</p>
-          {ov && !firstRun ? (
+          <p className="dash-greet">{greet}{user?.guest ? '' : `, ${user?.name.split(' ')[0]}`}</p>
+          {ov && ov.participants > 0 ? (
             <h1 className="dash-sentence">
               Across <b className="hl">{fmtNum(ov.rooms)}</b> {ov.rooms === 1 ? 'room' : 'rooms'}, <b className="hl" style={{ ['--hl' as any]: 'var(--coral)' }}>{fmtNum(ov.participants)}</b> {ov.participants === 1 ? 'person' : 'people'}{' '}
               joined and answered <b className="hl" style={{ ['--hl' as any]: 'var(--lavender)' }}>{fmtNum(ov.answers)}</b> {ov.answers === 1 ? 'time' : 'times'}
@@ -80,14 +85,15 @@ export default function Dashboard() {
           )}
         </section>
 
+        <GuestNote />
         {live.length > 0 && (
           <section className="live-strip" aria-label="Live now">
             {live.map((r) => (
-              <Link key={r.id} to={`/app/rooms/${r.id}/live`} className="live-card">
+              <Link key={r.id} to={`/app/rooms/${r.id}/${r.quick && r.activityCount === 1 ? 'poll' : 'live'}`} className="live-card">
                 <span className="chip chip-live"><span className="dot dot-live" />Live now</span>
                 <strong>{r.title}</strong>
                 <span className="mono">{formatCode(r.code)}</span>
-                <span className="live-go">Open control center →</span>
+                <span className="live-go">{r.quick && r.activityCount === 1 ? 'Open poll' : 'Open control center'}</span>
               </Link>
             ))}
           </section>
@@ -95,14 +101,13 @@ export default function Dashboard() {
 
         {(firstRun || (rooms && rooms.length < 3)) && (
           <section className="templates" aria-label="Templates">
-            <div className="row between"><h2 className="h3">Start from a template</h2><span className="faint hide-sm">Every question is editable.</span></div>
+            <div className="row between"><h2 className="h3">Start from a template</h2><Link className="btn btn-ghost btn-sm" to="/templates">See all templates</Link></div>
             <div className="tpl-grid">
-              {TEMPLATES.map((t) => (
+              {['class', 'trivia', 'retro', 'talk'].map((x) => TEMPLATES.find((t) => t.id === x)!).map((t) => (
                 <button key={t.id} className="tpl" style={{ ['--c' as any]: t.color }} onClick={() => create(t)} disabled={!!creating}>
-                  <span className="tpl-n mono">{t.activities.length} activities</span>
                   <strong className="h3">{t.title}</strong>
                   <span className="muted">{t.blurb}</span>
-                  <span className="tpl-go">{creating === t.id ? 'Setting up…' : 'Use template →'}</span>
+                  <span className="tpl-go">{creating === t.id ? 'Setting up…' : 'Use template'}</span>
                 </button>
               ))}
             </div>
@@ -126,14 +131,14 @@ export default function Dashboard() {
           {!rooms ? (
             <div className="stack gap-8">{[0, 1, 2].map((i) => <div key={i} className="skeleton" style={{ height: 88 }} />)}</div>
           ) : rooms.length === 0 ? (
-            q || status ? <Empty title="Nothing matches." body="Try a different search or filter." art="room" />
-              : <Empty title="No rooms yet." body="A room holds a whole session: questions, word clouds, rankings, Q&A. Make one and it’ll show up here." art="drop"
+            q || status ? <Empty title={q ? `No rooms match “${q}”` : `No ${status} rooms`} body="Search looks at room names and codes." art="room" action={<button className="btn btn-ink" onClick={() => { setQ(''); setStatus('') }}>Clear filters</button>} />
+              : <Empty title="No rooms yet" body="A room holds a whole session: questions, word clouds, rankings, Q&A. Make one and it’ll show up here." art="drop"
                 action={<button className="btn btn-lime" onClick={() => create()}>Create your first room</button>} />
           ) : (
             <ul className="room-list">
               {rooms.map((r, i) => (
                 <motion.li key={r.id} className="room-row" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 10) * 0.03 }}>
-                  <Link to={r.status === 'live' ? `/app/rooms/${r.id}/live` : `/app/rooms/${r.id}`} className="room-main">
+                  <Link to={r.status !== 'live' ? `/app/rooms/${r.id}` : r.quick && r.activityCount === 1 ? `/app/rooms/${r.id}/poll` : `/app/rooms/${r.id}/live`} className="room-main">
                     <span className="room-title">{r.title}</span>
                     <span className="row gap-8 wrap-row faint room-sub">
                       <StatusChip status={r.status === 'ended' ? 'ended' : r.status === 'live' ? 'live' : 'draft'} />
@@ -149,8 +154,8 @@ export default function Dashboard() {
                   <div className="row gap-8 room-actions">
                     <Link className="btn btn-ghost btn-sm" to={`/app/rooms/${r.id}`}>Edit</Link>
                     {r.status !== 'draft' && <Link className="btn btn-ghost btn-sm hide-sm" to={`/app/rooms/${r.id}/recap`}>Recap</Link>}
-                    <button className="btn btn-ghost btn-sm hide-sm" onClick={() => { void navigator.clipboard?.writeText(presentUrl(r.code, r.presenterKey)); toast('Presenter link copied.', 'ok') }}>Copy screen link</button>
-                    <button className="btn btn-ghost btn-icon btn-sm" aria-label={`Delete ${r.title}`} onClick={() => setDel(r)}>✕</button>
+                    <button className="btn btn-ghost btn-sm hide-sm" onClick={() => void duplicate(r)}>Duplicate</button>
+                    <button className="btn btn-quiet btn-sm room-del" aria-label={`Delete ${r.title}`} onClick={() => setDel(r)}>Delete</button>
                   </div>
                 </motion.li>
               ))}

@@ -57,7 +57,7 @@ export function ConnBadge({ conn, degraded }: { conn: ConnState; degraded?: bool
 
 /* ------------------------------------------------------------------ QR */
 
-export function QR({ text, size = 220, dark = '#0d0c14', light = '#f3ede0' }: { text: string; size?: number; dark?: string; light?: string }) {
+export function QR({ text, size = 220, dark = '#0e1220', light = '#ffffff' }: { text: string; size?: number; dark?: string; light?: string }) {
   const [svg, setSvg] = useState('')
   useEffect(() => {
     QRCode.toString(text, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark, light } })

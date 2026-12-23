@@ -12,6 +12,16 @@ Everything below ran against the **real stack** — Go/Gin server, MongoDB 8.0.4
 | Load | k6 0.57 | **200 / 500 / 1,000** simultaneous participants: every vote counted exactly once, 0 failed requests |
 | Production smoke | static binary, `APP_ENV=production` | refuses to start without `JWT_SECRET`; CSP/HSTS/nosniff/frame headers; `HttpOnly; Secure; SameSite=Lax` cookie |
 
+## Public launch (23 December 2026)
+
+- Backend: all suites pass with `-race`, including new tests for quiz secrecy and scoring, guest merge and expiry, single-use password reset, public results, take-downs, embed headers, link-preview escaping and CSV formula injection.
+- End to end: 5 Playwright tests, two of them new (a stranger's instant poll through to signing up; a quiz checked at WebSocket level for leaks).
+- Quiz burst: 500 players fetched their rank within a second of a question closing: 500 unique ranks, p50 7 ms, p95 12 ms.
+- Vote storm: 500 of 500 votes counted once, 0 failed requests.
+- Home page in Chromium: 61 fps on desktop and 60 fps at 4× CPU slowdown; layout shift 0.001.
+
+These ran on a 4-vCPU machine, not on Render. Real email delivery and AI-written quizzes are covered with fakes only.
+
 ## Backend tests (`backend/`)
 
 `internal/tally` (pure rules): activity validation (11 cases), answer validation for every kind (17 cases incl. duplicates, unknown options, out-of-range scale, bad ranking, profanity, symbols), canonical forms, rank Borda deltas when an answer changes, scale averages, word-cloud hiding and ordering.

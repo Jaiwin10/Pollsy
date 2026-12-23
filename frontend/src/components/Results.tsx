@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useSpring, useTransform } from 'framer-motion'
 import type { Activity, Results as R } from '../lib/types'
 import { colorFor } from '../lib/format'
+import { Icon } from './icons'
 
 /* ------------------------------------------------------------------ numbers */
 
@@ -24,11 +25,12 @@ interface VesselProps {
   winner?: boolean
   size?: 'md' | 'xl'
   mine?: boolean
+  verdict?: 'right' | 'wrong'
   index: number
 }
 
 /** One answer rendered as a glass vessel of liquid. Every rise drops a droplet in. */
-export function Vessel({ label, pct, count, color, orientation, leader, winner, size = 'md', mine, index }: VesselProps) {
+export function Vessel({ label, pct, count, color, orientation, leader, winner, size = 'md', mine, verdict, index }: VesselProps) {
   const level = useSpring(pct, { stiffness: 70, damping: 16, mass: 0.9 })
   useEffect(() => { level.set(pct) }, [pct, level])
   const fill = useTransform(level, (v) => `${Math.max(0, Math.min(100, v))}%`)
@@ -46,8 +48,8 @@ export function Vessel({ label, pct, count, color, orientation, leader, winner, 
 
   const vertical = orientation === 'vertical'
   return (
-    <div className={`vessel ${orientation} ${size} ${leader ? 'leader' : ''} ${winner ? 'winner' : ''}`} style={{ ['--c' as any]: color, ['--i' as any]: index }}>
-      <div className="vessel-glass" role="img" aria-label={`${label}: ${count} (${pct.toFixed(0)}%)`}>
+    <div className={`vessel ${orientation} ${size} ${leader ? 'leader' : ''} ${winner ? 'winner' : ''} ${verdict ?? ''}`} style={{ ['--c' as any]: color, ['--i' as any]: index }}>
+      <div className="vessel-glass" role="img" aria-label={`${label}: ${count} (${pct.toFixed(0)}%)${verdict === 'right' ? ', right answer' : ''}`}>
         <motion.div className="vessel-liquid" style={vertical ? { height: fill } : { width: fill }}>
           <svg className="vessel-wave" viewBox="0 0 120 12" preserveAspectRatio="none" aria-hidden="true">
             <path d="M0 6 Q 15 0 30 6 T 60 6 T 90 6 T 120 6 V12 H0 Z" />
@@ -67,10 +69,10 @@ export function Vessel({ label, pct, count, color, orientation, leader, winner, 
         <div className="vessel-pct num"><AnimatedNumber value={pct} suffix="%" /></div>
       </div>
       <div className="vessel-meta">
-        <span className="vessel-label">{label}{mine && <span className="mine-tag">you</span>}</span>
+        <span className="vessel-label">{verdict === 'right' && <span className="right-mark"><Icon name="check" size={16} /></span>}{label}{mine && <span className="mine-tag">you</span>}</span>
         <span className="vessel-count mono"><AnimatedNumber value={count} /></span>
       </div>
-      {winner && <span className="pick-sticker" aria-label="The room's pick">ROOM’S PICK</span>}
+      {winner && <span className="pick-sticker" aria-label="The room's pick">Room’s pick</span>}
     </div>
   )
 }
@@ -94,18 +96,19 @@ function OptionResults({ a, r, orientation, size, mine }: { a: Activity; r: R; o
                 <span className="mono faint">{o.points ?? 0} pts · {o.firsts ?? 0}× #1</span></div>
               <div className="rank-bar"><motion.div className="rank-fill" animate={{ width: `${o.pct}%` }} transition={{ type: 'spring', stiffness: 80, damping: 18 }} /></div>
             </div>
-            {closed && i === 0 && (o.points ?? 0) > 0 && <span className="pick-sticker inline">ROOM’S PICK</span>}
+            {closed && i === 0 && (o.points ?? 0) > 0 && <span className="pick-sticker inline">Room’s pick</span>}
           </motion.li>
         ))}
       </ol>
     )
   }
+  const key = a.kind === 'quiz' && a.settings.correct?.length ? a.settings.correct : null
   return (
     <div className={`vessels ${orientation} n${opts.length}`}>
       {opts.map((o, i) => (
-        <Vessel key={o.id} index={i} label={o.label} pct={o.pct} count={o.count} color={colorFor(idx(o.id))}
+        <Vessel key={o.id + orientation} index={i} label={o.label} pct={o.pct} count={o.count} color={colorFor(idx(o.id))}
           orientation={orientation} size={size} leader={max > 0 && o.count === max}
-          winner={closed && max > 0 && o.count === max} mine={mine?.includes(o.id)} />
+          winner={a.kind !== 'quiz' && closed && max > 0 && o.count === max} verdict={key ? (key.includes(o.id) ? 'right' : 'wrong') : undefined} mine={mine?.includes(o.id)} />
       ))}
     </div>
   )

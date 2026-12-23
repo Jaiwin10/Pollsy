@@ -1,20 +1,25 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Lenis from 'lenis'
 import LiquidIntro from '../components/LiquidIntro'
 import Lobby from '../components/Lobby'
-import { Mark, useReveal, Wordmark } from '../components/ui'
+import Crowd from '../components/Crowd'
+import Composer, { type Draft } from '../components/Composer'
+import { SiteFooter, SiteNav } from '../components/Site'
+import { useReveal } from '../components/ui'
 import { useAuth } from '../lib/auth'
 import { store } from '../lib/storage'
 import { api } from '../lib/api'
 import type { Meta } from '../lib/types'
-import { KIND_BLURB, reducedMotion } from '../lib/format'
+import { reducedMotion } from '../lib/format'
+import { columns, GREY, podium, rows, spell, split, together, type Former, type Rect } from '../lib/crowd'
+import { TEMPLATES } from '../lib/templates'
 
 const INTRO_KEY = 'pollsy.intro.v1'
 
 export default function Landing() {
-  // Plays once per browser; /?intro always replays it (handy for demos).
-  const [intro, setIntro] = useState(() => new URLSearchParams(location.search).has('intro') || store.get(INTRO_KEY) !== 'seen')
+  // The liquid intro plays once on a computer; /?intro always replays it.
+  const [intro, setIntro] = useState(() => new URLSearchParams(location.search).has('intro') || (store.get(INTRO_KEY) !== 'seen' && innerWidth > 860))
   const [meta, setMeta] = useState<Meta | null>(null)
   const { user } = useAuth()
   const root = useReveal<HTMLDivElement>()
@@ -22,7 +27,7 @@ export default function Landing() {
   useEffect(() => { api<Meta>('/meta').then(setMeta).catch(() => undefined) }, [])
   useEffect(() => {
     if (intro || reducedMotion()) return
-    const lenis = new Lenis({ lerp: 0.11 })
+    const lenis = new Lenis({ lerp: 0.12, anchors: true } as any)
     let raf = 0
     const loop = (t: number) => { lenis.raf(t); raf = requestAnimationFrame(loop) }
     raf = requestAnimationFrame(loop)
@@ -32,366 +37,239 @@ export default function Landing() {
     document.body.style.overflow = intro ? 'hidden' : ''
     return () => { document.body.style.overflow = '' }
   }, [intro])
-
   const done = () => {
     store.set(INTRO_KEY, 'seen')
     setIntro(false)
     if (location.search.includes('intro')) history.replaceState(null, '', location.pathname + location.hash)
   }
-  const replay = () => { window.scrollTo({ top: 0 }); setIntro(true) }
 
   return (
-    <div className="landing grain" ref={root}>
+    <div className="landing" ref={root}>
       {intro && <LiquidIntro onDone={done} />}
       <a className="skip-link" href="#main">Skip to content</a>
-      <header className="land-nav" aria-hidden={intro}>
-        <div className="wrap row between gap-16" style={{ height: 76 }}>
-          <Wordmark />
-          <nav className="row gap-24 hide-sm land-links" aria-label="Sections">
-            <a href="#demo">Live demo</a><a href="#how">How it works</a><a href="#activities">Activities</a><a href="#screens">Presenter</a>
-          </nav>
-          <div className="row gap-8">
-            {user ? (
-              <Link className="btn btn-lime btn-sm" to="/app">Your rooms →</Link>
-            ) : (
-              <>
-                <Link className="btn btn-ghost btn-sm hide-sm" to="/login">Sign in</Link>
-                <Link className="btn btn-lime btn-sm" to="/signup">Create a room</Link>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
-
+      <SiteNav />
       <main id="main">
         <Hero />
-        <div className="marquee land-marquee" aria-hidden="true">
-          <div className="marquee-track">
-            {[0, 1].map((k) => (
-              <span key={k} className="row gap-32">
-                {['Classrooms', 'All-hands', 'Conferences', 'Workshops', 'Hackathons', 'Meetups', 'Webinars', 'Research sessions', 'Town halls', 'Lectures'].map((w) => (
-                  <span key={w} className="row gap-32"><span>{w}</span><span className="lime">✺</span></span>
-                ))}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        <section id="demo" className="paper land-demo">
+        <Story />
+        <section id="demo" className="land-sec">
           <div className="wrap">
-            <div className="demo-head">
-              <p className="eyebrow reveal">Don't take our word for it</p>
-              <h2 className="h1 reveal">This is a real room.<br /><span className="ink-hl">Vote.</span></h2>
-              <p className="lede reveal">Everyone reading this page is in the same lobby. Your answer goes through the exact engine your audience will use — saved, counted once, and on every screen in milliseconds.</p>
+            <div className="sec-head">
+              <h2 className="h1 reveal">This one is real. Vote.</h2>
+              <p className="lede reveal">Everyone on this page is in the same room right now. Your vote goes through the same system your audience will use.</p>
             </div>
             {meta?.demoCode ? <Lobby code={meta.demoCode} /> : <div className="lobby-skel skeleton" />}
           </div>
         </section>
-
-        <HowItWorks />
-        <Activities />
         <Screens />
-        <UseCases />
-        <Integrity />
-
-        <section className="land-cta">
-          <div className="wrap center">
-            <p className="eyebrow reveal">Your room. Your people.</p>
-            <h2 className="display cta-title reveal">Make the room<br /><span className="lime">talk back.</span></h2>
-            <div className="row gap-12 cta-actions">
-              <Link className="btn btn-lime btn-lg" to={user ? '/app' : '/signup'}>Create a room — free</Link>
-              <Link className="btn btn-ghost btn-lg" to="/join">Join with a code</Link>
-            </div>
-          </div>
-        </section>
+        <TemplateTeaser />
+        <Facts />
+        <Closing signedIn={!!user && !user.guest} />
       </main>
-
-      <footer className="land-foot">
-        <div className="wrap row between gap-24 wrap-row">
-          <div className="row gap-12"><Mark size={26} /><span className="faint">Pollsy — live rooms for real-time audiences.</span></div>
-          <nav className="row gap-24 wrap-row" aria-label="Footer">
-            <Link to="/join">Join a room</Link>
-            <Link to={user ? '/app' : '/login'}>{user ? 'Dashboard' : 'Sign in'}</Link>
-            <Link to="/privacy">Privacy</Link>
-            <Link to="/terms">Terms</Link>
-            <button className="linklike" onClick={replay}>Replay intro</button>
-          </nav>
-        </div>
-      </footer>
+      <SiteFooter onReplay={() => { window.scrollTo({ top: 0 }); setIntro(true) }} />
     </div>
   )
 }
 
 /* ------------------------------------------------------------------ hero */
 
-function Hero() {
-  const [code, setCode] = useState('')
-  const nav = useNavigate()
-  const blob = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (reducedMotion()) return
-    let x = innerWidth * 0.7, y = innerHeight * 0.4, tx = x, ty = y, raf = 0
-    const move = (e: PointerEvent) => { tx = e.clientX; ty = e.clientY }
-    const loop = () => {
-      x += (tx - x) * 0.06; y += (ty - y) * 0.06
-      if (blob.current) blob.current.style.transform = `translate3d(${x - 260}px, ${y - 260}px, 0)`
-      raf = requestAnimationFrame(loop)
-    }
-    window.addEventListener('pointermove', move)
-    raf = requestAnimationFrame(loop)
-    return () => { window.removeEventListener('pointermove', move); cancelAnimationFrame(raf) }
-  }, [])
-  const clean = code.replace(/[^a-z0-9]/gi, '').toUpperCase()
-  const submit = (e: FormEvent) => { e.preventDefault(); if (clean.length === 6) nav(`/j/${clean}`) }
-  return (
-    <section className="hero">
-      <div className="hero-blobs" aria-hidden="true">
-        <span className="hb hb1" /><span className="hb hb2" /><span className="hb hb3" />
-        <div className="hb-cursor" ref={blob} />
-      </div>
-      <div className="wrap hero-inner">
-        <p className="eyebrow hero-eyebrow"><span className="chip chip-live"><span className="dot dot-live" />Live rooms</span> polls · word clouds · rankings · Q&A · reactions</p>
-        <h1 className="display hero-word" aria-label="Pollsy">
-          <span className="hw-p">P</span><span className="hw-rest">ollsy</span><span className="hw-dot">.</span>
-        </h1>
-        <div className="hero-row">
-          <p className="hero-tag">Your room.<br /><span className="lime">Your people.</span></p>
-          <div className="hero-side">
-            <p className="lede">Open a room, put one code on the screen, and watch a whole audience answer at once — every vote landing live, like ink in water.</p>
-            <form className="hero-join" onSubmit={submit}>
-              <label htmlFor="hero-code" className="sr-only">Room code</label>
-              <input id="hero-code" className="input mono" placeholder="ROOM CODE" maxLength={7} value={code}
-                autoComplete="off" inputMode="text" onChange={(e) => setCode(e.target.value.toUpperCase())} />
-              <button className="btn btn-lime btn-lg" disabled={clean.length !== 6}>Join →</button>
-            </form>
-            <p className="hint">No app, no account to join. Hosts <Link className="link" to="/signup">create a room free</Link>.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-/* ------------------------------------------------------------------ how */
-
-function HowItWorks() {
-  const steps = [
-    { n: '01', t: 'Build a room, not a poll.', b: 'Line up a whole session — openers, check-ins, rankings, a word cloud to close. One room holds the lot, and keeps the history.', c: 'var(--lime)' },
-    { n: '02', t: 'Share one code. Once.', b: 'A six-letter code and a QR on the big screen. People join from any phone in seconds and stay in for every question that follows.', c: 'var(--coral)' },
-    { n: '03', t: 'Watch the room decide.', b: 'Answers pour into the results as they happen. Pause, reveal, move on. When you close a question, the winning answer is stamped as the room’s pick.', c: 'var(--lavender)' },
-  ]
-  return (
-    <section id="how" className="land-how">
-      <div className="wrap">
-        <p className="eyebrow reveal">How it works</p>
-        <h2 className="h1 reveal" style={{ maxWidth: '12ch' }}>Three moves. No friction.</h2>
-        <div className="how-grid">
-          {steps.map((s, i) => (
-            <article key={s.n} className="how-step reveal-img" style={{ ['--c' as any]: s.c, transitionDelay: `${i * 120}ms` }}>
-              <span className="how-n num">{s.n}</span>
-              <h3 className="h3">{s.t}</h3>
-              <p className="muted">{s.b}</p>
-            </article>
-          ))}
-        </div>
-      </div>
-    </section>
-  )
-}
-
-/* ------------------------------------------------------------------ activities: cylinder carousel */
-
-const CARDS = [
-  { k: 'Pick one', b: KIND_BLURB.choice, c: 'var(--lime)', art: 'choice' },
-  { k: 'Pick many', b: KIND_BLURB.multi, c: 'var(--coral)', art: 'multi' },
-  { k: 'Scale', b: KIND_BLURB.scale, c: 'var(--lavender)', art: 'scale' },
-  { k: 'Rank', b: KIND_BLURB.rank, c: 'var(--sky)', art: 'rank' },
-  { k: 'Word cloud', b: KIND_BLURB.words, c: 'var(--butter)', art: 'words' },
-  { k: 'Q&A', b: 'Questions from the floor, upvoted by the room, spotlit on screen. Moderation if you want it.', c: 'var(--pink)', art: 'qa' },
-  { k: 'Reactions', b: 'A live emotional backchannel. Six emoji, rate-limited, floating up the big screen.', c: 'var(--mint)', art: 'react' },
-  { k: 'AI assist', b: 'Draft questions from a topic, de-bias wording, summarise what the room said. Optional.', c: 'var(--paper)', art: 'ai' },
+const EXAMPLES: Draft[] = [
+  { prompt: 'Where should we eat tonight?', options: ['Dosa place', 'Pizza', 'Cook at home'] },
+  { prompt: 'Ship it on Friday?', options: ['Yes', 'Absolutely not', 'Ask me Monday'] },
+  { prompt: 'Which chapter was hardest?', options: ['Vectors', 'Limits', 'Probability', 'All of them'] },
+  { prompt: 'Who wins the final?', options: ['Home team', 'Away team', 'It goes to penalties'] },
 ]
 
-function CardArt({ art }: { art: string }) {
-  switch (art) {
-    case 'choice': return <div className="ca ca-bars">{[72, 38, 54].map((h, i) => <span key={i} style={{ height: `${h}%` }} />)}</div>
-    case 'multi': return <div className="ca ca-checks">{['✓', '✓', ''].map((c, i) => <span key={i}>{c}</span>)}</div>
-    case 'scale': return <div className="ca ca-scale"><b className="num">4.2</b><span /></div>
-    case 'rank': return <ol className="ca ca-rank"><li>1</li><li>2</li><li>3</li></ol>
-    case 'words': return <div className="ca ca-words"><b>bold</b><i>calm</i><span>fun</span><em>loud</em></div>
-    case 'qa': return <div className="ca ca-qa"><span>▲ 24</span><span>▲ 11</span></div>
-    case 'react': return <div className="ca ca-react">🔥👏🤯</div>
-    default: return <div className="ca ca-ai">✺</div>
-  }
+/** The preview audience's opinion: made up, but stable for the same words. */
+function imagine(d: Draft): number[] {
+  return d.options.map((o, i) => {
+    let h = 2166136261
+    for (const c of `${d.prompt}|${o}|${i}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+    return 0.35 + (((h >>> 7) % 1000) / 1000) * (i === 0 ? 1.15 : 0.95)
+  })
 }
 
-function Activities() {
-  const [angle, setAngle] = useState(0)
-  const drag = useRef<{ x: number; a: number } | null>(null)
-  const vel = useRef(0)
-  const sectionRef = useRef<HTMLElement>(null)
-  const n = CARDS.length
-  const step = 360 / n
-
+function Hero() {
+  const [ex, setEx] = useState(0)
+  const [draft, setDraft] = useState<Draft>({ prompt: '', options: [] })
+  const stage = useRef<HTMLDivElement>(null)
+  const hero = useRef<HTMLElement>(null)
+  const onChange = useCallback((d: Draft) => setDraft(d), [])
+  const typed = draft.prompt.trim() !== '' || draft.options.some((o) => o.trim())
   useEffect(() => {
-    let raf = 0
-    let lastScroll = scrollY
-    const loop = () => {
-      if (!drag.current) {
-        const ds = scrollY - lastScroll
-        vel.current = vel.current * 0.92 + (reducedMotion() ? 0 : ds * 0.04 + 0.02)
-        setAngle((a) => a - vel.current)
-      }
-      lastScroll = scrollY
-      raf = requestAnimationFrame(loop)
-    }
-    const io = new IntersectionObserver(([e]) => {
-      cancelAnimationFrame(raf)
-      if (e.isIntersecting) raf = requestAnimationFrame(loop)
-    })
-    if (sectionRef.current) io.observe(sectionRef.current)
-    return () => { cancelAnimationFrame(raf); io.disconnect() }
-  }, [])
+    if (typed || reducedMotion()) return
+    const t = window.setInterval(() => { if (!document.hidden && scrollY < innerHeight) setEx((e) => (e + 1) % EXAMPLES.length) }, 6500)
+    return () => window.clearInterval(t)
+  }, [typed])
 
-  const front = ((Math.round(-angle / step) % n) + n) % n
-  const go = (d: number) => setAngle((a) => Math.round(a / step) * step - d * step)
+  const shown = useMemo<Draft>(() => {
+    if (!typed) return EXAMPLES[ex]
+    const o = draft.options.filter((x) => x.trim())
+    return { prompt: draft.prompt || 'Your question', options: o.length >= 2 ? o : [...o, ...['…', '…']].slice(0, 2) }
+  }, [typed, draft, ex])
+  const key = shown.prompt + '|' + shown.options.join('|')
+  const [settled, setSettled] = useState(shown)
+  useEffect(() => { const t = window.setTimeout(() => setSettled(shown), typed ? 350 : 0); return () => window.clearTimeout(t) }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const count = innerWidth < 720 ? 360 : innerWidth < 1200 ? 700 : 1100
+  const shares = useMemo(() => imagine(settled), [settled])
+  const pct = useMemo(() => split(100, shares), [shares])
+  const former = useMemo<Former>(() => columns(shares, () => {
+    const s = stage.current!.getBoundingClientRect(), h = hero.current!.getBoundingClientRect()
+    return { x: s.left - h.left, y: s.top - h.top, w: s.width, h: s.height }
+  }), [shares])
+
   return (
-    <section id="activities" className="land-acts" ref={sectionRef}>
-      <div className="wrap">
-        <div className="row between wrap-row gap-24 acts-head">
-          <div>
-            <p className="eyebrow reveal">Activities</p>
-            <h2 className="h1 reveal">Eight ways<br />to hear a room.</h2>
+    <section className="hero" ref={hero}>
+      <Crowd className="hero-crowd" former={former} count={count} interactive outline />
+      <div className="wrap hero-grid">
+        <div className="hero-copy">
+          <h1 className="hero-title">Ask the room. <span>Watch it answer.</span></h1>
+          <p className="lede">Type a question, share one link, and see every answer land live. Polls, quizzes, word clouds and Q&A for whoever you’ve got in front of you.</p>
+          <Composer onChange={onChange} example={EXAMPLES[ex]} />
+        </div>
+        <div className="hero-stage" aria-hidden="true">
+          <p className="hero-q">{shown.prompt}</p>
+          <div className="hero-floor" ref={stage} />
+          <div className="hero-labels" style={{ gridTemplateColumns: `repeat(${settled.options.length}, 1fr)` }}>
+            {settled.options.map((o, i) => <span key={i}><b className="num">{pct[i]}%</b><span>{o}</span></span>)}
           </div>
-          <div className="row gap-8">
-            <button className="btn btn-ghost btn-icon" aria-label="Previous activity" onClick={() => go(-1)}>←</button>
-            <button className="btn btn-ghost btn-icon" aria-label="Next activity" onClick={() => go(1)}>→</button>
-          </div>
+          <p className="hero-note">A pretend crowd. Yours will be real.</p>
         </div>
       </div>
-      <div className="cyl-stage"
-        onPointerDown={(e) => { drag.current = { x: e.clientX, a: angle }; (e.target as HTMLElement).setPointerCapture?.(e.pointerId) }}
-        onPointerMove={(e) => { if (drag.current) { const a = drag.current.a + (e.clientX - drag.current.x) * 0.25; vel.current = (angle - a); setAngle(a) } }}
-        onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }}>
-        <div className="cyl" style={{ transform: `translateZ(calc(var(--r) * -1)) rotateY(${angle}deg)` }}>
-          {CARDS.map((c, i) => (
-            <article key={c.k} className={`cyl-card ${i === front ? 'front' : ''}`} aria-hidden={i !== front}
-              style={{ ['--c' as any]: c.c, transform: `rotateY(${i * step}deg) translateZ(var(--r))` }}>
-              <CardArt art={c.art} />
-              <div>
-                <h3 className="h3">{c.k}</h3>
-                <p>{c.b}</p>
-              </div>
-            </article>
-          ))}
-        </div>
-      </div>
-      <p className="sr-only" aria-live="polite">{CARDS[front].k}: {CARDS[front].b}</p>
     </section>
   )
 }
 
-/* ------------------------------------------------------------------ screens */
+/* ------------------------------------------------------------------ story: one crowd, six ways to answer */
+
+const stageRect = (w: number, h: number): Rect => (w < 720 ? { x: 20, y: h * 0.1, w: w - 40, h: h * 0.8 } : { x: w * 0.06, y: h * 0.14, w: w * 0.88, h: h * 0.72 })
+const word = (t: string, c: number, x: number, y: number, w: number, h: number): Former => spell(t, (W, H) => { const r = stageRect(W, H); return { x: r.x + r.w * x, y: r.y + r.h * y, w: r.w * w, h: r.h * h } }, [c])
+const wordCloud = together([[word('curious', 0, 0, 0.36, 1, 0.42), 50], [word('calm', 3, 0.02, 0, 0.42, 0.3), 23], [word('brave', 1, 0.5, 0, 0.5, 0.3), 27]])
+const STORY: { t: string; b: string; f: Former }[] = [
+  { t: 'Polls that settle it', b: 'Pick one, or pick several. The result fills in as people tap, and the winner gets stamped when you close it.', f: columns([44, 27, 18, 11], stageRect) },
+  { t: 'Quizzes with a podium', b: 'Set the right answer and a timer. Faster answers score more, and the leaderboard reshuffles after every question.', f: podium(stageRect) },
+  { t: 'Scales that show the spread', b: 'Not just an average. See whether the room agrees, or is split down the middle.', f: columns([3, 5, 9, 14, 22, 26, 18, 10, 6, 3], stageRect, [2, 2, 2, 3, 3, 6, 6, 0, 0, 0], 0.12) },
+  { t: 'Rankings, minus the shouting', b: 'Everyone puts the options in their own order. You get the group’s real priorities.', f: rows([42, 31, 19, 8], stageRect, [3, 0, 1, 4]) },
+  { t: 'Word clouds that grow', b: 'Short answers, big picture. The more people say it, the bigger it gets. Hide anything you don’t want on screen.', f: wordCloud },
+  { t: 'Questions from the back row', b: 'People ask, everyone upvotes, and the best question rises to the top. Approve them first if you’d rather.', f: spell('why?', stageRect, [3, 3, 3, 1]) },
+]
+
+function Story() {
+  const [i, setI] = useState(0)
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const on = () => {
+      const r = ref.current?.getBoundingClientRect()
+      if (!r) return
+      const p = -r.top / Math.max(1, r.height - innerHeight)
+      setI(Math.max(0, Math.min(STORY.length - 1, Math.floor(p * STORY.length))))
+    }
+    on()
+    window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
+  }, [])
+  const go = (k: number) => {
+    const r = ref.current!.getBoundingClientRect()
+    window.scrollTo({ top: scrollY + r.top + ((k + 0.5) / STORY.length) * (r.height - innerHeight), behavior: reducedMotion() ? 'auto' : 'smooth' })
+  }
+  return (
+    <section id="ways" className="story dark" ref={ref} style={{ height: `${STORY.length * 75 + 100}vh` }}>
+      <div className="story-pin">
+        <div className="wrap story-grid">
+          <div className="story-copy">
+            <h2 className="h2">One crowd, six ways to answer</h2>
+            <ol className="story-list">
+              {STORY.map((s, k) => (
+                <li key={s.t} className={k === i ? 'on' : ''}>
+                  <button onClick={() => go(k)} aria-current={k === i ? 'step' : undefined}>{s.t}</button>
+                  <p>{s.b}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div className="story-stage"><Crowd former={STORY[i].f} count={innerWidth < 720 ? 320 : 820} interactive /></div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/* ------------------------------------------------------------------ the real product */
 
 function Screens() {
   return (
-    <section id="screens" className="paper land-screens">
+    <section id="screens" className="land-sec">
       <div className="wrap">
-        <p className="eyebrow reveal">Three screens, one room</p>
-        <h2 className="h1 reveal" style={{ maxWidth: '14ch' }}>Built for whoever’s holding it.</h2>
-        <div className="screens-grid">
-          <article className="scr scr-host reveal-img">
-            <div className="scr-frame dark">
-              <div className="mock-host">
-                <div className="mh-side">{['Opener', 'Confidence', 'Priorities', 'One word'].map((t, i) => <span key={t} className={i === 1 ? 'on' : ''}>{t}</span>)}</div>
-                <div className="mh-main"><span className="chip chip-live"><span className="dot dot-live" />Live</span><b>How confident are you?</b><div className="mh-bars">{[20, 45, 80, 60, 30].map((h, i) => <i key={i} style={{ height: `${h}%` }} />)}</div><div className="mh-btns"><span>Pause</span><span>Close</span><span className="go">Next →</span></div></div>
-              </div>
-            </div>
-            <h3 className="h3">Host — control</h3>
-            <p className="muted">Build the run of show, launch, pause, reveal, moderate, move on. Every control one tap away, with a live pulse of how engaged the room is.</p>
-          </article>
-          <article className="scr scr-phone reveal-img">
-            <div className="scr-frame phone dark">
-              <div className="mock-phone">
-                <span className="mp-code mono">ROOM 7KQ 4ZP</span>
-                <b>What should we fix first?</b>
-                {['Onboarding', 'Pricing page', 'Search'].map((t, i) => <span key={t} className={`mp-opt ${i === 0 ? 'on' : ''}`}>{t}</span>)}
-                <span className="mp-react">🔥 👏 😂 🤯 💜 👀</span>
-              </div>
-            </div>
-            <h3 className="h3">Audience — speed</h3>
-            <p className="muted">Scan, tap, done. No app, no sign-up, one-thumb answers, and instant feedback that your vote counted.</p>
-          </article>
-          <article className="scr scr-present reveal-img">
-            <div className="scr-frame wide dark">
-              <div className="mock-present">
-                <div className="mpr-top"><span>pollsy.app/j</span><b className="mono">7KQ 4ZP</b></div>
-                <b className="mpr-q">One word for this quarter?</b>
-                <div className="mpr-cloud"><span style={{ fontSize: 34, color: 'var(--lime)' }}>momentum</span><span style={{ fontSize: 20, color: 'var(--coral)' }}>chaos</span><span style={{ fontSize: 24, color: 'var(--lavender)' }}>growth</span><span style={{ fontSize: 16, color: 'var(--sky)' }}>focus</span></div>
-              </div>
-            </div>
-            <h3 className="h3">Presenter — scale</h3>
-            <p className="muted">A full-screen stage built to be read from the back row: giant type, the QR, a live headcount, results that pour in, reactions that float up.</p>
-          </article>
+        <div className="sec-head">
+          <h2 className="h1 reveal">Three screens, always in step.</h2>
+          <p className="lede reveal">You run it from one, the room watches another, and everybody answers on their own phone.</p>
+        </div>
+        <div className="shots">
+          <figure className="shot shot-present"><img src="/shots/present.webp" width="1600" height="900" loading="lazy" alt="The big screen showing live poll results filling up as votes arrive" /><figcaption><b>The big screen</b> Built to be read from the back row, with a QR code people can join from at any time.</figcaption></figure>
+          <figure className="shot shot-phone"><img src="/shots/phone.webp" width="780" height="1560" loading="lazy" alt="A phone showing a quiz question with four answers" /><figcaption><b>Every phone</b> Scan, tap, done.</figcaption></figure>
+          <figure className="shot shot-control"><img src="/shots/control.webp" width="1600" height="1000" loading="lazy" alt="The host’s control center with the running question, join code and audience questions" /><figcaption><b>Your control center</b> Launch, pause, reveal and move on. Audience questions sit alongside.</figcaption></figure>
         </div>
       </div>
     </section>
   )
 }
 
-/* ------------------------------------------------------------------ use cases */
+function TemplateTeaser() {
+  const pick = ['class', 'trivia', 'retro', 'feedback'].map((id) => TEMPLATES.find((t) => t.id === id)!)
+  return (
+    <section className="land-sec land-tpls">
+      <div className="wrap">
+        <div className="sec-head row-head">
+          <h2 className="h1 reveal">Start from something good.</h2>
+          <Link className="btn btn-ghost" to="/templates">See all {TEMPLATES.length} templates</Link>
+        </div>
+        <div className="tpl-grid">
+          {pick.map((t) => <Link key={t.id} to={`/templates#${t.id}`} className="tpl" style={{ ['--c' as any]: t.color }}><strong className="h3">{t.title}</strong><span className="muted">{t.blurb}</span></Link>)}
+        </div>
+      </div>
+    </section>
+  )
+}
 
-function UseCases() {
+function Facts() {
   const items = [
-    ['Classrooms', 'Check understanding without singling anyone out. Anonymous by default; names only when you ask.'],
-    ['Conferences', 'Hundreds of phones, one code on the projector. Q&A upvoting puts the best question first.'],
-    ['Team meetings', 'Decide in the meeting, not after it. Ranking turns opinions into priorities.'],
-    ['Workshops', 'Run the whole agenda as one room — and export every answer as CSV after.'],
-    ['Hackathons', 'Crowd-judge demos live, with a timer and a one-vote-per-person guarantee.'],
-    ['Research', 'Quick structured signal from a live group, with response times and answer changes in the recap.'],
+    ['Do people need an account to answer?', 'No. They open a link or type a six-letter code, and they’re in. They can stay anonymous.'],
+    ['Do I need one to ask?', 'Not to start. Polls you make as a guest are kept for 30 days. Create a free account and they’re yours for as long as you want them.'],
+    ['Can someone vote twice?', 'Each browser gets one vote per question, and double taps or bad Wi-Fi never count twice. Someone determined could use a second device, so don’t use Pollsy for formal elections.'],
+    ['Can I put a poll on my own site?', 'Yes. Every room has an embed code, and a results page you can choose to share.'],
+    ['Who sees the answers?', 'Polls are anonymous unless you turn names on. Quiz players show up on the leaderboard under a name they pick, or a nickname.'],
   ]
   return (
-    <section className="land-uses">
-      <div className="wrap">
-        <p className="eyebrow reveal">Who it's for</p>
-        <h2 className="h1 reveal">Any room with<br />something to say.</h2>
-        <div className="uses-grid">
-          {items.map(([t, b], i) => (
-            <article key={t} className="use reveal-img" style={{ transitionDelay: `${(i % 3) * 90}ms` }}>
-              <span className="mono faint">0{i + 1}</span>
-              <h3 className="h3">{t}</h3>
-              <p className="muted">{b}</p>
-            </article>
-          ))}
-        </div>
+    <section className="land-sec facts">
+      <div className="wrap facts-grid">
+        <h2 className="h1 reveal">Good to know</h2>
+        <div>{items.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div>
       </div>
     </section>
   )
 }
 
-/* ------------------------------------------------------------------ integrity */
+const closingRect = (w: number, h: number): Rect => ({ x: w * 0.06, y: h * 0.12, w: w * 0.88, h: h * 0.8 })
+const wide = spell('your people', closingRect, [0, 0, 0, 0, 0, GREY, GREY, GREY, GREY, GREY, GREY]), slim = spell('people', closingRect, [0])
+const closing: Former = (n, w, h) => (w < 720 ? slim : wide)(n, w, h)
 
-function Integrity() {
+function Closing({ signedIn }: { signedIn: boolean }) {
+  const [code, setCode] = useState('')
+  const nav = useNavigate()
+  const clean = code.replace(/[^a-z0-9]/gi, '').toUpperCase()
+  const join = (e: FormEvent) => { e.preventDefault(); if (clean.length === 6) nav(`/j/${clean}`) }
   return (
-    <section className="land-integrity dark">
-      <div className="wrap integrity-grid">
-        <div>
-          <p className="eyebrow reveal">Under the surface</p>
-          <h2 className="h1 reveal">Every vote,<br /><span className="lime">counted once.</span></h2>
-        </div>
-        <div className="stack gap-24">
-          {[
-            ['Saved before it’s shown', 'A vote only reaches the live numbers after it is durably stored. What you see on screen is never ahead of the record.'],
-            ['Double-taps don’t double count', 'Each answer carries a one-time ID and each person gets one vote per question. Retries and flaky Wi-Fi can’t inflate a result.'],
-            ['Survives the bad day', 'If the live layer hiccups, votes still save and the counters rebuild themselves from the record. Screens reconnect and catch up on their own.'],
-            ['Private by default', 'Joining needs no account. Activities are anonymous unless you choose otherwise, and the audience never sees who answered what.'],
-          ].map(([t, b]) => (
-            <div key={t} className="integrity-item reveal">
-              <h3 className="h3">{t}</h3>
-              <p className="muted">{b}</p>
-            </div>
-          ))}
-        </div>
+    <section className="closing dark">
+      <h2 className="sr-only">Your room. Your people.</h2>
+      <Crowd className="closing-crowd" former={closing} count={innerWidth < 720 ? 420 : 1000} interactive />
+      <div className="wrap closing-row">
+        <Link className="btn btn-lime btn-hero" to={signedIn ? '/app' : '/signup'}>{signedIn ? 'Open your rooms' : 'Create your room'}</Link>
+        <form className="closing-join" onSubmit={join}>
+          <label htmlFor="close-code">Joining someone else’s?</label>
+          <div className="row gap-8">
+            <input id="close-code" className="input mono" placeholder="Room code" maxLength={7} autoComplete="off" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} />
+            <button className="btn btn-ghost" disabled={clean.length !== 6}>Join room</button>
+          </div>
+        </form>
       </div>
     </section>
   )

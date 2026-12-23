@@ -8,6 +8,9 @@ interface AuthCtx {
   login: (email: string, password: string) => Promise<void>
   register: (name: string, email: string, password: string) => Promise<void>
   logout: () => Promise<void>
+  /** Make sure there is a session, creating a guest one if needed. */
+  ensure: () => Promise<User>
+  setUser: (u: User | null) => void
 }
 
 const Ctx = createContext<AuthCtx | null>(null)
@@ -36,7 +39,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
   }, [])
 
-  return <Ctx.Provider value={{ user, loading, login, register, logout }}>{children}</Ctx.Provider>
+  const ensure = useCallback(async () => {
+    const r = await api<{ user: User }>('/auth/guest', { body: {} })
+    setUser(r.user)
+    return r.user
+  }, [])
+
+  return <Ctx.Provider value={{ user, loading, login, register, logout, ensure, setUser }}>{children}</Ctx.Provider>
 }
 
 export function useAuth() {

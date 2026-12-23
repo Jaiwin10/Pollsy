@@ -28,16 +28,15 @@ export default function Join() {
   }
 
   return (
-    <div className="join-page grain">
+    <div className="join-page">
       <header className="wrap row between" style={{ height: 72 }}>
         <Wordmark />
         <Link className="btn btn-ghost btn-sm" to="/signup">Host a room</Link>
       </header>
       <main className="wrap join-main">
         <form onSubmit={submit} className="join-form">
-          <p className="eyebrow">Join a room</p>
-          <h1 className="display join-title">Got a<br /><span className="lime">code?</span></h1>
-          <label htmlFor="code" className="sr-only">Six-character room code</label>
+          <h1 className="h1 join-title">Join a room</h1>
+          <label htmlFor="code">Six-character room code</label>
           <div className="code-boxes" onClick={() => input.current?.focus()}>
             {Array.from({ length: 6 }, (_, i) => (
               <span key={i} className={`code-box ${i === code.length ? 'cur' : ''} ${code[i] ? 'full' : ''}`} aria-hidden="true">
@@ -50,8 +49,8 @@ export default function Join() {
               onChange={(e) => { setErr(null); setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)) }} />
           </div>
           {err ? <p id="code-err" className="error-text" role="alert">{err}</p>
-            : <p id="code-hint" className="hint">It's on the host's screen — six letters and numbers, like 7KQ 4ZP.</p>}
-          <button className="btn btn-lime btn-lg btn-block" disabled={code.length !== 6 || busy}>{busy ? 'Finding your room…' : 'Join room →'}</button>
+            : <p id="code-hint" className="hint">It’s on the host’s screen, like 7KQ 4ZP.</p>}
+          <button className="btn btn-ink btn-lg btn-block" disabled={code.length !== 6 || busy}>{busy ? 'Finding your room…' : 'Join room'}</button>
           <p className="hint center">No account needed. You can stay anonymous.</p>
         </form>
       </main>

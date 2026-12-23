@@ -9,7 +9,8 @@ import { api, errMsg } from '../lib/api'
 import { useCountdown, useLiveRoom, type LiveEvent } from '../lib/live'
 import { useToast } from '../lib/toast'
 import type { Activity, HostRoom, PulseBucket, Question, Snapshot } from '../lib/types'
-import { formatCode, joinUrl, KIND_LABEL, presentUrl } from '../lib/format'
+import { formatCode, joinUrl, KIND_LABEL, plural, presentUrl } from '../lib/format'
+import { Leaderboard } from '../components/Leaderboard'
 
 export default function Control() {
   const { id = '' } = useParams()
@@ -36,7 +37,7 @@ export default function Control() {
   }, [id, loadActs])
 
   const onEvent = (e: LiveEvent) => {
-    if (e.t === 'activity') setActs((l) => l.map((a) => (a.id === e.d.id ? { ...a, ...e.d } : a)))
+    if (e.t === 'activity') setActs((l) => l.map((a) => (a.id === e.d.id ? { ...a, ...e.d, settings: { ...e.d.settings, correct: a.settings.correct, explain: a.settings.explain } } : a)))
     if (e.t === 'activities.order') void loadActs()
     if (e.t === 'pulse') setPulse((p) => {
       const i = p.findIndex((x) => x.t === e.d.t)
@@ -94,6 +95,9 @@ export default function Control() {
 
   const results = snap.results
   const participation = snap.online > 0 && results ? Math.min(100, Math.round((results.voters / Math.max(snap.online, results.voters)) * 100)) : 0
+  // The live feed never carries the answer key; the host's own copy does.
+  const key = acts.find((x) => x.id === cur?.id)?.settings
+  const shown: Activity = cur && cur.kind === 'quiz' && key ? { ...cur, settings: { ...cur.settings, correct: key.correct } } : cur!
   const pending = snap.questions.filter((q) => q.status === 'pending')
   const qs = snap.questions.filter((q) => (qaTab === 'open' ? q.status === 'open' : qaTab === 'pending' ? q.status === 'pending' : q.status === 'answered'))
     .sort((a, b) => Number(b.spotlight) - Number(a.spotlight) || b.upvotes - a.upvotes)
@@ -105,7 +109,7 @@ export default function Control() {
         <a className="btn btn-ghost btn-sm hide-sm" href={presentUrl(room.code, room.presenterKey)} target="_blank" rel="noreferrer">Present ↗</a>
         {room.status === 'ended'
           ? <button className="btn btn-lime btn-sm" onClick={() => roomStatus('live')}>Reopen room</button>
-          : <button className="btn btn-coral btn-sm" onClick={() => setConfirm('end')}>End session</button>}
+          : <button className="btn btn-danger btn-sm" onClick={() => setConfirm('end')}>End session</button>}
       </div>
     }>
       <div className="wrap-wide control">
@@ -132,7 +136,7 @@ export default function Control() {
                   </div>
                   {cur?.id !== a.id && (
                     <div className="run-acts">
-                      <button className="btn btn-sm btn-lime" disabled={!!busy} onClick={() => control(a.id, 'launch', 'Live now.')}>{a.status === 'closed' ? 'Reopen' : 'Launch'}</button>
+                      {!(a.kind === 'quiz' && a.status === 'closed') && <button className="btn btn-sm btn-lime" disabled={!!busy} onClick={() => control(a.id, 'launch', 'Live now.')}>{a.status === 'closed' ? 'Reopen' : 'Launch'}</button>}
                       {a.status === 'closed' && <button className="btn btn-sm btn-ghost" onClick={() => control(a.id, 'focus', 'Showing results on screens.')}>Show results</button>}
                     </div>
                   )}
@@ -146,10 +150,9 @@ export default function Control() {
           <section className="stage card" aria-label="Current activity">
             {!cur ? (
               <div className="stage-empty">
-                <p className="eyebrow">Ready when you are</p>
-                <h2 className="h1">{snap.online} {snap.online === 1 ? 'person' : 'people'} waiting.</h2>
+                <h2 className="h1">{snap.online ? `${plural(snap.online, 'person', 'people')} waiting` : 'Nobody’s here yet'}</h2>
                 <p className="muted">Launch the first activity and it appears on every phone and screen instantly.</p>
-                {acts[0] && <button className="btn btn-lime btn-lg" onClick={() => control(acts[0].id, 'launch', 'You’re live.')}>Launch “{acts[0].prompt.slice(0, 40)}{acts[0].prompt.length > 40 ? '…' : ''}” →</button>}
+                {acts[0] && <button className="btn btn-lime btn-lg btn-wrap" onClick={() => control(acts[0].id, 'launch', 'You’re live.')}>Launch “{acts[0].prompt.slice(0, 40)}{acts[0].prompt.length > 40 ? '…' : ''}” →</button>}
               </div>
             ) : (
               <>
@@ -164,10 +167,10 @@ export default function Control() {
                 </div>
                 <h2 className="stage-prompt">{cur.prompt}</h2>
                 <div className="stage-btns">
-                  {cur.status === 'live' && <button className="btn btn-paper" disabled={!!busy} onClick={() => control(cur.id, 'pause')}>Pause</button>}
+                  {cur.status === 'live' && <button className="btn btn-ghost" disabled={!!busy} onClick={() => control(cur.id, 'pause')}>Pause</button>}
                   {cur.status === 'paused' && <button className="btn btn-lime" disabled={!!busy} onClick={() => control(cur.id, 'resume')}>Resume</button>}
                   {(cur.status === 'live' || cur.status === 'paused') && <button className="btn btn-ghost" disabled={!!busy} onClick={() => setConfirm('close')}>Close voting</button>}
-                  {cur.status === 'closed' && <button className="btn btn-ghost" disabled={!!busy} onClick={() => control(cur.id, 'launch', 'Reopened.')}>Reopen</button>}
+                  {cur.status === 'closed' && !(cur.kind === 'quiz' && results?.voters) && <button className="btn btn-ghost" disabled={!!busy} onClick={() => control(cur.id, 'launch', 'Reopened.')}>Reopen voting</button>}
                   {cur.status === 'draft' && <button className="btn btn-lime" disabled={!!busy} onClick={() => control(cur.id, 'launch')}>Launch</button>}
                   <button className="btn btn-ghost" disabled={!!busy} onClick={() => control(cur.id, cur.screenHidden ? 'show_results' : 'hide_results')}>{cur.screenHidden ? 'Reveal on screen' : 'Hide on screen'}</button>
                   <div className="grow" />
@@ -180,10 +183,12 @@ export default function Control() {
                   </div>
                   <span className="mono faint">{participation}% of {Math.max(snap.online, results?.voters ?? 0)} here</span>
                 </div>
+                {cur.kind === 'quiz' && cur.status !== 'closed' && <p className="hint">Only you can see the split and the right answer. Everyone else sees them when you close voting.</p>}
                 <div className="stage-results">
-                  <ResultsView activity={cur} results={results} onHideWord={cur.kind === 'words' ? (w) => api(`/activities/${cur.id}/words`, { body: { word: w, hide: true } }).then(() => toast(`“${w}” hidden.`, 'ok')).catch((e) => toast(errMsg(e), 'error')) : undefined} />
+                  <ResultsView activity={shown} results={results} onHideWord={cur.kind === 'words' ? (w) => api(`/activities/${cur.id}/words`, { body: { word: w, hide: true } }).then(() => toast(`“${w}” hidden.`, 'ok')).catch((e) => toast(errMsg(e), 'error')) : undefined} />
                   {cur.kind === 'words' && <p className="hint">Click a word to hide it everywhere.{(cur.hiddenWords?.length ?? 0) > 0 && <> Hidden: {cur.hiddenWords!.map((w) => <button key={w} className="chip" style={{ marginLeft: 6 }} onClick={() => api(`/activities/${cur.id}/words`, { body: { word: w, hide: false } }).catch(() => undefined)}>{w} ↺</button>)}</>}</p>}
                 </div>
+                {cur.kind === 'quiz' && snap.leaderboard && <Leaderboard lb={snap.leaderboard} />}
               </>
             )}
           </section>

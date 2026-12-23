@@ -57,6 +57,12 @@ export function useLiveRoom(o: Opts) {
       if (gap) { void resync(); }
     }
     optsRef.current.onEvent?.(e)
+    // Scores are computed when a quiz question (or the session) ends. Phones ask
+    // at slightly different moments so a full room doesn't arrive all at once.
+    const s = snapRef.current
+    if ((e.t === 'activity.closed' && s?.activity?.kind === 'quiz') || (e.t === 'room' && e.d.status === 'ended' && s?.room.status !== 'ended')) {
+      window.setTimeout(() => void resync(), optsRef.current.role === 'participant' ? 150 + Math.random() * 900 : 150)
+    }
     if (e.t === 'room.deleted') { setGone('This room was deleted by its host.'); return }
     setSnap((s) => (s ? reduce(s, e, resync) : s))
   }, [resync])

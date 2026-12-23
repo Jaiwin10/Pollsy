@@ -5,14 +5,17 @@ import { api, ApiError, errMsg, newRequestId } from '../lib/api'
 import { useCountdown, useLiveRoom } from '../lib/live'
 import { store, tokenKey } from '../lib/storage'
 import type { Activity, Payload, Question, RoomPublic, Snapshot } from '../lib/types'
-import { colorFor, formatCode, KIND_LABEL } from '../lib/format'
+import { colorFor, formatCode, KIND_LABEL, ordinal, plural } from '../lib/format'
+import { RoomCrowd } from '../components/Crowd'
+import { Icon } from '../components/icons'
+import { Leaderboard } from '../components/Leaderboard'
 import { ResultsView } from '../components/Results'
 import { ConnBadge, Countdown, Mark, Modal, Spinner } from '../components/ui'
 import { useToast } from '../lib/toast'
 
 const REACTIONS = ['🔥', '👏', '😂', '🤯', '💜', '👀']
 
-export default function Participant() {
+export default function Participant({ embed }: { embed?: boolean }) {
   const { code: raw = '' } = useParams()
   const code = raw.toUpperCase()
   const [params] = useSearchParams()
@@ -24,7 +27,7 @@ export default function Participant() {
 
   const join = useCallback(async (name = '') => {
     const existing = store.get(tokenKey(code)) ?? ''
-    const via = params.get('via') ?? 'link'
+    const via = embed ? 'embed' : params.get('via') ?? 'link'
     try {
       const r = await api<{ token: string; room: RoomPublic }>(`/join/${code}`, { body: { name, via, token: existing } })
       store.set(tokenKey(code), r.token)
@@ -36,7 +39,7 @@ export default function Participant() {
       if (e instanceof ApiError && existing && e.status === 401) { store.del(tokenKey(code)); return join(name) }
       setError(errMsg(e))
     }
-  }, [code, params])
+  }, [code, params, embed])
 
   // Instant entry: no name required -> straight in, anonymously.
   useEffect(() => {
@@ -49,15 +52,15 @@ export default function Participant() {
     return (
       <div className="p-shell center-screen">
         <Mark size={44} />
-        <h1 className="h2">{error.includes('ended') ? 'That room has ended.' : 'Hmm, no room there.'}</h1>
+        <h1 className="h2">{error.includes('ended') ? 'That room has ended' : error.includes('taken down') ? 'This room isn’t available' : 'No room with that code'}</h1>
         <p className="muted">{error}</p>
-        <button className="btn btn-lime" onClick={() => nav('/join')}>Try another code</button>
+        <button className="btn btn-ink" onClick={() => nav('/join')}>Try another code</button>
       </div>
     )
   }
   if (needName) return <NameGate room={room} onJoin={join} />
   if (!token || !room) return <div className="p-shell center-screen"><Spinner label="Joining room" /><p className="faint">Joining {formatCode(code)}…</p></div>
-  return <Room code={code} token={token} onReset={() => { store.del(tokenKey(code)); setToken(null); void join() }} />
+  return <Room code={code} token={token} embed={embed} onReset={() => { store.del(tokenKey(code)); setToken(null); void join() }} />
 }
 
 function NameGate({ room, onJoin }: { room: RoomPublic | null; onJoin: (n: string) => Promise<void> }) {
@@ -66,14 +69,14 @@ function NameGate({ room, onJoin }: { room: RoomPublic | null; onJoin: (n: strin
   return (
     <div className="p-shell center-screen">
       <form className="stack gap-16 name-gate" onSubmit={async (e) => { e.preventDefault(); setBusy(true); await onJoin(name); setBusy(false) }}>
-        <p className="eyebrow">You're joining</p>
+        <p className="eyebrow">You’re joining</p>
         <h1 className="h2">{room?.title ?? 'a room'}</h1>
         <div className="field">
           <label htmlFor="pname">Your name (this room asks for it)</label>
           <input id="pname" className="input" value={name} maxLength={32} autoFocus onChange={(e) => setName(e.target.value)} placeholder="e.g. Priya" />
         </div>
-        <button className="btn btn-lime btn-lg" disabled={!name.trim() || busy}>Enter the room →</button>
-        <p className="hint">Only the host sees names, and only on questions that aren't anonymous.</p>
+        <button className="btn btn-ink btn-lg" disabled={!name.trim() || busy}>Enter the room</button>
+        <p className="hint">The host sees names on questions that aren’t anonymous. In a quiz, everyone sees them on the leaderboard.</p>
       </form>
     </div>
   )
@@ -81,7 +84,8 @@ function NameGate({ room, onJoin }: { room: RoomPublic | null; onJoin: (n: strin
 
 /* ------------------------------------------------------------------ room */
 
-function Room({ code, token, onReset }: { code: string; token: string; onReset: () => void }) {
+function Room({ code, token, onReset, embed }: { code: string; token: string; onReset: () => void; embed?: boolean }) {
+  const [reportOpen, setReportOpen] = useState(false)
   const toast = useToast()
   const [qaOpen, setQaOpen] = useState(false)
   const [nameOpen, setNameOpen] = useState(false)
@@ -115,8 +119,8 @@ function Room({ code, token, onReset }: { code: string; token: string; onReset: 
   const { room, activity } = snap
   const openQs = snap.questions.filter((q) => q.status === 'open' || q.status === 'answered')
   return (
-    <div className="p-shell" style={{ ['--accent' as any]: `var(--${room.settings.accent || 'lime'})` }}>
-      <header className="p-head">
+    <div className={`p-shell ${embed ? 'embed' : ''}`} style={{ ['--accent' as any]: `var(--${room.settings.accent || 'lime'})` }}>
+      {!embed && <header className="p-head">
         <div className="row gap-12 grow">
           <Mark size={28} />
           <div className="stack" style={{ minWidth: 0 }}>
@@ -125,22 +129,26 @@ function Room({ code, token, onReset }: { code: string; token: string; onReset: 
           </div>
         </div>
         <button className="chip p-name" onClick={() => setNameOpen(true)} aria-label="Set your display name">
-          {snap.participant?.name ? `👤 ${snap.participant.name}` : '👤 Anonymous'}
+          <Icon name="person" size={15} />{snap.participant?.name || (activity?.kind === 'quiz' ? snap.nickname : 'Anonymous')}
         </button>
         <ConnBadge conn={conn} degraded={snap.degraded} />
-      </header>
+      </header>}
 
       <main className="p-main">
         {room.status === 'ended' ? (
-          <Ended title={room.title} />
+          <Ended snap={snap} />
         ) : !activity ? (
           <Waiting snap={snap} />
         ) : (
           <ActivityPane key={activity.id} snap={snap} activity={activity} token={token} setSnap={live.setSnap} />
         )}
+        <footer className="p-foot">
+          <a href="/" target={embed ? '_blank' : undefined} rel="noreferrer">Made with Pollsy</a>
+          {!room.system && <button className="linklike" onClick={() => setReportOpen(true)}><Icon name="flag" size={13} /> Report this room</button>}
+        </footer>
       </main>
 
-      {room.status !== 'ended' && (room.settings.reactions || room.settings.questions) && (
+      {!embed && room.status !== 'ended' && (room.settings.reactions || room.settings.questions) && (
         <nav className="p-dock" aria-label="Room actions">
           {room.settings.reactions && room.status === 'live' && (
             <div className="react-bar" role="group" aria-label="Send a reaction">
@@ -159,6 +167,7 @@ function Room({ code, token, onReset }: { code: string; token: string; onReset: 
       <QASheet open={qaOpen} onClose={() => setQaOpen(false)} questions={openQs} myUpvotes={snap.myUpvotes ?? []} token={token}
         moderated={room.settings.moderateQuestions}
         onUpvoted={(id) => live.setSnap((s) => s ? { ...s, myUpvotes: [...(s.myUpvotes ?? []), id] } : s)} />
+      <ReportModal open={reportOpen} onClose={() => setReportOpen(false)} token={token} />
       <NameModal open={nameOpen} onClose={() => setNameOpen(false)} code={code} token={token} current={snap.participant?.name ?? ''}
         onSaved={(n) => live.setSnap((s) => s ? { ...s, participant: { ...(s.participant ?? { id: '' }), name: n } } : s)} />
     </div>
@@ -168,23 +177,66 @@ function Room({ code, token, onReset }: { code: string; token: string; onReset: 
 function Waiting({ snap }: { snap: Snapshot }) {
   return (
     <div className="waiting">
-      <div className="blob" aria-hidden="true" />
-      <p className="eyebrow">You're in</p>
-      <h1 className="h1">Hang tight.</h1>
+      <RoomCrowd online={snap.online || 1} you />
+      <h1 className="h1">You’re in</h1>
       <p className="muted">{snap.room.status === 'draft' ? 'The host hasn’t started yet.' : 'The next question will appear here by itself.'} No need to refresh.</p>
-      <p className="mono faint">{snap.online || 1} {snap.online === 1 ? 'person' : 'people'} in the room</p>
+      <p className="faint">{snap.online > 1 ? `You and ${plural(snap.online - 1, 'other person', 'other people')} are here` : 'You’re the first one here'}</p>
     </div>
   )
 }
 
-function Ended({ title }: { title: string }) {
+function Ended({ snap }: { snap: Snapshot }) {
+  const lb = snap.leaderboard
   return (
     <div className="waiting">
-      <p className="eyebrow">That's a wrap</p>
-      <h1 className="h1">Thanks for being in the room.</h1>
-      <p className="muted">“{title}” has ended. Your answers were anonymous unless the host asked for names.</p>
-      <Link to="/" className="btn btn-ghost">What is Pollsy?</Link>
+      <h1 className="h1">{lb?.me ? (lb.me.rank === 1 ? 'You won!' : `You finished ${ordinal(lb.me.rank)}`) : 'Thanks for being in the room.'}</h1>
+      <p className="muted">“{snap.room.title}” has ended.{lb?.me ? ` You got ${lb.me.correct} of ${lb.questions} right.` : ''}</p>
+      {lb && <Leaderboard lb={lb} title="Final standings" />}
+      <div className="row gap-8 wrap-row">
+        {snap.room.settings.publicResults && <Link to={`/results/${snap.room.code}`} className="btn btn-ink">See all results</Link>}
+        <Link to="/" className="btn btn-ghost">Make your own poll</Link>
+      </div>
     </div>
+  )
+}
+
+/** After a quiz question closes: were you right, what was it, where are you now. */
+function QuizVerdict({ snap, a }: { snap: Snapshot; a: Activity }) {
+  const right = a.settings.correct ?? []
+  const mine = snap.myVote?.choices?.[0]
+  const ok = !!mine && right.includes(mine)
+  const me = snap.leaderboard?.me
+  const names = (a.options ?? []).filter((o) => right.includes(o.id)).map((o) => o.label).join(' or ')
+  return (
+    <motion.div className={`verdict ${ok ? 'ok' : 'no'}`} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 24 }}>
+      <span className="verdict-ico"><Icon name={ok ? 'check' : 'cross'} size={26} /></span>
+      <div className="grow">
+        <h2 className="h3">{ok ? 'Right!' : mine ? 'Not this time' : 'Out of time'}</h2>
+        {!ok && <p>The answer was {names}.</p>}
+        {a.settings.explain && <p>{a.settings.explain}</p>}
+      </div>
+      {me && <div className="verdict-pts"><b className="num">{ok ? `+${me.gained}` : me.points}</b><span>{ok ? 'points' : 'points so far'}</span></div>}
+    </motion.div>
+  )
+}
+
+function ReportModal({ open, onClose, token }: { open: boolean; onClose: () => void; token: string }) {
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const toast = useToast()
+  const send = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    try { await api('/live/report', { token, body: { reason } }); toast('Thanks. We’ll take a look.', 'ok'); setReason(''); onClose() } catch (err) { toast(errMsg(err), 'error') } finally { setBusy(false) }
+  }
+  return (
+    <Modal open={open} onClose={onClose} title="Report this room">
+      <form className="stack gap-16" onSubmit={send}>
+        <div className="field"><label htmlFor="rep">What’s wrong?</label><textarea id="rep" className="textarea" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: it asks for passwords, or it targets someone" /></div>
+        <p className="hint">This goes to the people who run Pollsy, not to the host.</p>
+        <div className="row gap-8" style={{ justifyContent: 'flex-end' }}><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-ink" disabled={busy || reason.trim().length < 3}>Send report</button></div>
+      </form>
+    </Modal>
   )
 }
 
@@ -198,6 +250,7 @@ function ActivityPane({ snap, activity: a, token, setSnap }: { snap: Snapshot; a
   const [celebrate, setCelebrate] = useState(0)
   const voted = !!snap.myVote
   const open = a.status === 'live' && left !== 0
+  const isQuiz = a.kind === 'quiz'
 
   const submit = async (payload: Payload) => {
     setBusy(true)
@@ -245,15 +298,17 @@ function ActivityPane({ snap, activity: a, token, setSnap }: { snap: Snapshot; a
             <Answer a={a} busy={busy} initial={snap.myVote} onSubmit={submit} />
             {voted && <button className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} onClick={() => setEditing(false)}>Keep my answer</button>}
           </motion.div>
+        ) : isQuiz && a.status === 'closed' && a.settings.correct ? (
+          <QuizVerdict key="verdict" snap={snap} a={a} />
         ) : voted ? (
           <motion.div key="done" className="voted" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}>
             <Splash k={celebrate} />
             <div className="voted-inner">
               <span className="voted-check" aria-hidden="true">✓</span>
               <div>
-                <strong>Counted.</strong>
+                <strong>{isQuiz ? 'Locked in.' : 'Counted.'}</strong>
                 <p className="muted" style={{ margin: 0 }}>
-                  {agreement !== null && showResults ? `You're with ${agreement}% of the room.` : a.status === 'closed' ? 'Voting has closed.' : 'Your answer is in. Watch the screen.'}
+                  {isQuiz ? 'We’ll see in a moment…' : agreement !== null && showResults ? `You're with ${agreement}% of the room.` : a.status === 'closed' ? 'Voting has closed.' : 'Your answer is in. Watch the screen.'}
                 </p>
               </div>
             </div>
@@ -272,11 +327,12 @@ function ActivityPane({ snap, activity: a, token, setSnap }: { snap: Snapshot; a
             <div className="row between"><span className="eyebrow">{a.status === 'closed' ? 'The room has spoken' : 'Live results'}</span>
               <span className="mono faint">{snap.results!.voters} answered</span></div>
             <ResultsView activity={a} results={snap.results} orientation="horizontal" mine={mineChoices} />
+            {isQuiz && snap.leaderboard && <Leaderboard lb={snap.leaderboard} limit={5} />}
           </>
         ) : (
           <p className="faint mono act-hidden">
             {snap.results ? `${snap.results.voters} answered · ` : ''}
-            {a.settings.results === 'never' ? 'Results are on the big screen.' : a.settings.results === 'after_vote' ? 'Answer to see the results.' : 'Results appear when voting closes.'}
+            {a.settings.results === 'never' ? 'Results are on the big screen.' : a.settings.results === 'after_vote' ? 'Answer to see the results.' : isQuiz ? 'The answer appears when time is up.' : 'Results appear when voting closes.'}
           </p>
         )}
       </div>
@@ -309,9 +365,10 @@ export function Answer({ a, busy, initial, onSubmit }: { a: Activity; busy: bool
     return Array.from({ length: n }, (_, i) => initial?.words?.[i] ?? '')
   })
 
-  if (a.kind === 'choice') {
+  if (a.kind === 'choice' || a.kind === 'quiz') {
     return (
       <div className="opts" role="group" aria-label="Answers">
+        {a.kind === 'quiz' && <p className="hint">Your first tap is final{a.settings.timerSec ? ', and faster answers score more' : ''}.</p>}
         {opts.map((o, i) => (
           <motion.button key={o.id} whileTap={{ scale: 0.97 }} className={`opt ${initial?.choices?.[0] === o.id ? 'on' : ''}`} style={{ ['--c' as any]: colorFor(i) }}
             disabled={busy} onClick={() => onSubmit({ choices: [o.id] })}>
@@ -337,8 +394,8 @@ export function Answer({ a, busy, initial, onSubmit }: { a: Activity; busy: bool
             )
           })}
         </div>
-        <button className="btn btn-lime btn-lg btn-block" disabled={!picked.length || busy} onClick={() => onSubmit({ choices: picked })}>
-          {busy ? 'Sending…' : `Submit ${picked.length || ''}`}
+        <button className="btn btn-ink btn-lg btn-block" disabled={!picked.length || busy} onClick={() => onSubmit({ choices: picked })}>
+          {busy ? 'Sending…' : `Send ${picked.length === 1 ? '1 answer' : `${picked.length || ''} answers`}`}
         </button>
       </div>
     )
@@ -381,7 +438,7 @@ export function Answer({ a, busy, initial, onSubmit }: { a: Activity; busy: bool
             </Reorder.Item>
           ))}
         </Reorder.Group>
-        <button className="btn btn-lime btn-lg btn-block" disabled={busy} onClick={() => onSubmit({ ranking: order })}>{busy ? 'Sending…' : 'Submit ranking'}</button>
+        <button className="btn btn-ink btn-lg btn-block" disabled={busy} onClick={() => onSubmit({ ranking: order })}>{busy ? 'Sending…' : 'Send my ranking'}</button>
       </div>
     )
   }
@@ -394,7 +451,7 @@ export function Answer({ a, busy, initial, onSubmit }: { a: Activity; busy: bool
           aria-label={`Answer ${i + 1}`} autoFocus={i === 0}
           onChange={(e) => setWords((ws) => ws.map((x, j) => (j === i ? e.target.value : x)))} />
       ))}
-      <button className="btn btn-lime btn-lg btn-block" disabled={!filled.length || busy}>{busy ? 'Sending…' : 'Send to the cloud'}</button>
+      <button className="btn btn-ink btn-lg btn-block" disabled={!filled.length || busy}>{busy ? 'Sending…' : 'Send to the cloud'}</button>
     </form>
   )
 }
@@ -424,12 +481,12 @@ function QASheet({ open, onClose, questions, myUpvotes, token, onUpvoted, modera
   return (
     <Modal open={open} onClose={onClose} title="Questions">
       <form onSubmit={ask} className="stack gap-8" style={{ marginBottom: 20 }}>
-        <textarea className="textarea" value={text} maxLength={280} placeholder="Ask the host anything…" onChange={(e) => setText(e.target.value)} aria-label="Your question" />
+        <div className="field"><label htmlFor="ask">Your question for the host</label><textarea id="ask" className="textarea" value={text} maxLength={280} onChange={(e) => setText(e.target.value)} /></div>
         <div className="row between"><span className="hint">{280 - text.length} left{moderated ? ' · the host approves questions first' : ''}</span>
-          <button className="btn btn-lime btn-sm" disabled={text.trim().length < 3 || busy}>Ask</button></div>
+          <button className="btn btn-ink btn-sm" disabled={text.trim().length < 3 || busy}>Ask question</button></div>
       </form>
       <div className="stack gap-8 qa-list">
-        {!sorted.length && <p className="faint center">No questions yet. Be the brave one.</p>}
+        {!sorted.length && <p className="faint center">No questions yet. Yours could be the first.</p>}
         {sorted.map((q) => {
           const mine = myUpvotes.includes(q.id)
           return (
@@ -466,11 +523,11 @@ function NameModal({ open, onClose, code, token, current, onSaved }: { open: boo
   return (
     <Modal open={open} onClose={onClose} title="Your name">
       <form onSubmit={save} className="stack gap-16">
-        <input className="input" value={name} maxLength={32} onChange={(e) => setName(e.target.value)} placeholder="Leave blank to stay anonymous" aria-label="Display name" />
-        <p className="hint">Hosts only see names on questions that aren’t anonymous, and on Q&A posts.</p>
+        <div className="field"><label htmlFor="dname">Display name</label><input id="dname" className="input" value={name} maxLength={32} onChange={(e) => setName(e.target.value)} /></div>
+        <p className="hint">The host sees it on questions that aren’t anonymous. Everyone sees it on Q&A posts and quiz leaderboards.</p>
         <div className="row gap-8" style={{ justifyContent: 'flex-end' }}>
           <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn btn-lime" disabled={!name.trim()}>Save</button>
+          <button className="btn btn-ink" disabled={!name.trim()}>Save name</button>
         </div>
       </form>
     </Modal>

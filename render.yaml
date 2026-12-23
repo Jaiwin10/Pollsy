@@ -26,6 +26,12 @@ services:
         generateValue: true
       - key: GEMINI_API_KEY
         sync: false            # optional: leave empty to run without AI features
+      - key: RESEND_API_KEY
+        sync: false            # optional: password-reset email
+      - key: MAIL_FROM
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false            # optional: create the account first
       - key: GEMINI_MODEL
         value: gemini-3.8-flash
   - type: keyvalue
