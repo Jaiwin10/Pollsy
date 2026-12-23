@@ -56,6 +56,7 @@ type Room struct {
 	PresenterKey     string         `bson:"presenterKey" json:"-"`
 	Stats            RoomStats      `bson:"stats" json:"stats"`
 	System           bool           `bson:"system,omitempty" json:"system,omitempty"`
+	DailyKey         string         `bson:"dailyKey,omitempty" json:"-"`                // system room: the day its question belongs to
 	Quick            bool           `bson:"quick,omitempty" json:"quick,omitempty"`     // made with the instant-poll composer
 	Blocked          bool           `bson:"blocked,omitempty" json:"blocked,omitempty"` // taken down by an admin
 	CreatedAt        time.Time      `bson:"createdAt" json:"createdAt"`

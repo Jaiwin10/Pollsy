@@ -17,7 +17,11 @@ type QuickInput struct {
 	Prompt  string   `json:"prompt"`
 	Options []string `json:"options"`
 	Multi   bool     `json:"multi"`
+	// Close voting by itself after this many minutes; 0 leaves it to the host.
+	CloseInMin int `json:"closeInMin"`
 }
+
+const maxPollMinutes = 30 * 24 * 60
 
 // QuickPoll turns one question into a live room in a single step.
 func (s *Service) QuickPoll(ctx context.Context, host bson.ObjectID, in QuickInput) (*model.Room, error) {
@@ -30,6 +34,9 @@ func (s *Service) QuickPoll(ctx context.Context, host bson.ObjectID, in QuickInp
 		if tally.CleanText(o) != "" {
 			act.Options = append(act.Options, model.Option{Label: o})
 		}
+	}
+	if in.CloseInMin < 0 || in.CloseInMin > maxPollMinutes {
+		return nil, E(http.StatusBadRequest, "invalid_close", "A poll can stay open for up to 30 days.")
 	}
 	probe := act.toActivity() // validate before creating anything
 	if err := tally.NormalizeActivity(probe, newOptionID); err != nil {
@@ -52,6 +59,12 @@ func (s *Service) QuickPoll(ctx context.Context, host bson.ObjectID, in QuickInp
 	}
 	if _, err := s.Control(ctx, host, a.ID, ActionLaunch); err != nil {
 		return nil, err
+	}
+	if in.CloseInMin > 0 { // the timer worker closes it
+		deadline := time.Now().UTC().Add(time.Duration(in.CloseInMin) * time.Minute)
+		if _, err := s.St.UpdateActivityWhere(ctx, bson.M{"_id": a.ID}, bson.M{"$set": bson.M{"deadline": deadline}}); err != nil {
+			return nil, err
+		}
 	}
 	return s.St.RoomByID(ctx, r.ID)
 }

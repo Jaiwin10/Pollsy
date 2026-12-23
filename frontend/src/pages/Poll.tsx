@@ -38,7 +38,7 @@ export default function Poll() {
       <div className="wrap poll">
         <section className="poll-main">
           <h1 className="h2">{a.prompt}</h1>
-          <p className="poll-count"><b className="num"><AnimatedNumber value={snap.results?.voters ?? 0} /></b> {(snap.results?.voters ?? 0) === 1 ? 'vote' : 'votes'}{closed && ', final'}</p>
+          <p className="poll-count"><b className="num"><AnimatedNumber value={snap.results?.voters ?? 0} /></b> {(snap.results?.voters ?? 0) === 1 ? 'vote' : 'votes'}{closed ? ', final' : a.deadline ? `, closes ${new Date(a.deadline).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : ''}</p>
           <ResultsView activity={a} results={snap.results} />
           <div className="row gap-8 wrap-row">
             {closed ? <button className="btn btn-ghost" onClick={() => act('launch')}>Reopen voting</button> : <button className="btn btn-ink" onClick={() => act('close')}>Close voting</button>}

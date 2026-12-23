@@ -8,8 +8,8 @@
   --card-bg: #ffffff;
   --sunken: #e3e8f2;
   --fg: #0e1220;
-  --fg-2: #4a5168;
-  --fg-3: #636b84;
+  --fg-2: #3c4359;
+  --fg-3: #4d556e;
   --line: rgb(14 18 32 / 0.1);
   --line-strong: rgb(14 18 32 / 0.18);
   --hover: rgb(14 18 32 / 0.05);
@@ -52,7 +52,7 @@ html { background: var(--bg); }
 .dark .vessel.leader .vessel-glass { box-shadow: inset 0 0 0 2px var(--c); }
 .vessel.xl .vessel-glass { border-radius: 22px; }
 .vessel-pct { mix-blend-mode: normal; color: var(--fg); }
-.dark .vessel-pct { mix-blend-mode: difference; }
+.dark .vessel-pct { color: #fff; } .dark .vessel-pct > span { display: inline-block; padding: 0.12em 0.36em; border-radius: 0.36em; background: rgb(14 18 32 / 0.78); }
 .vessel-label { font-weight: 600; }
 .vessel.xl .vessel-label { font-weight: 650; line-height: 1.2; }
 .vessel-count { font-family: var(--text); font-size: 14px; font-variant-numeric: tabular-nums; color: var(--fg-2); }
@@ -252,3 +252,22 @@ html { background: var(--bg); }
 .code-box:nth-child(3) { margin-right: 0; }
 @media (max-width: 860px) { .control-grid, .studio-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) { .topbar .wordmark span, .topbar .conn { display: none; } .topbar-inner { gap: 12px; } .stage { min-height: 0; } .stage-meter { grid-template-columns: 1fr auto; } .stage-meter .meter { grid-column: 1 / -1; order: 3; } }
+
+/* ================================================================ the living background */
+.backdrop { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 0.6s; }
+.alive .backdrop { opacity: 1; }
+body { background: transparent; }
+.p-shell, .join-page, .present, .app { background: transparent; }
+.topbar, .p-head { background: rgb(243 245 251 / 0.86); }
+.alive .story, .alive .closing { background: transparent; }
+.can-grab, .can-grab body { cursor: grab; }
+.grabbing, .grabbing * { cursor: grabbing !important; user-select: none !important; }
+.hint, .faint { color: var(--fg-2); }
+.dark .hint, .dark .faint { color: var(--fg-2); }
+
+/* For machines without a usable GPU: soft colours that still drift, on the compositor only. */
+.backdrop-css { position: fixed; inset: -20%; z-index: -2; pointer-events: none; background:
+  radial-gradient(38% 42% at 20% 25%, #cfe6ff, transparent), radial-gradient(36% 40% at 80% 20%, #dcd3ff, transparent),
+  radial-gradient(40% 40% at 70% 80%, #ffdcd2, transparent), radial-gradient(34% 36% at 25% 80%, #ecfcc0, transparent); animation: css-drift 24s ease-in-out infinite alternate; }
+.alive .backdrop-css { display: none; }
+@keyframes css-drift { to { transform: translate(6%, -5%) rotate(8deg) scale(1.08); } }

@@ -93,6 +93,7 @@ func (s *Service) Run(ctx context.Context) {
 		{"expire-timers", 1 * time.Second, s.expireTimers},
 		{"verify-counters", 30 * time.Second, s.verifyCounters},
 		{"flush-pulse", 3 * time.Second, s.flushPulse},
+		{"daily-question", time.Minute, s.rotateDaily},
 		{"purge-guests", 20 * time.Minute, s.purgeGuests},
 	}
 	for _, l := range loops {

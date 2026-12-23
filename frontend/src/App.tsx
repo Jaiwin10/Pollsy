@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Landing from './pages/Landing'
 import { useAuth } from './lib/auth'
 import { Spinner } from './components/ui'
+import Backdrop from './components/Backdrop'
 
 const Join = lazy(() => import('./pages/Join'))
 const Participant = lazy(() => import('./pages/Participant'))
@@ -38,6 +39,7 @@ function ScrollTop() {
 export default function App() {
   return (
     <Suspense fallback={<div className="full-h" style={{ display: 'grid', placeItems: 'center' }}><Spinner /></div>}>
+      <Backdrop />
       <ScrollTop />
       <Routes>
         <Route path="/" element={<Landing />} />

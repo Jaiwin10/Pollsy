@@ -70,6 +70,7 @@ func (a *API) Router() *gin.Engine {
 		api.POST("/auth/guest", quick, a.guest)
 		api.POST("/quick", quick, a.quickPoll)
 		api.GET("/results/:code", a.publicReport)
+		api.GET("/daily", a.daily)
 		api.GET("/auth/me", a.requireHost(), a.me)
 
 		// Audience side: no account needed, identity is a signed per-room token.

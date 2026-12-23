@@ -177,6 +177,7 @@ export class Crowd {
   private x = new Float32Array(0); private y = new Float32Array(0)
   private vx = new Float32Array(0); private vy = new Float32Array(0)
   private wait = new Float32Array(0)
+  private loose = new Float32Array(0)
   private f: Formation
   private size = 12
   private raf = 0
@@ -208,7 +209,7 @@ export class Crowd {
     this.o.count = count
     if (!this.w || count === old) return
     const grow = (a: Float32Array) => { const b = new Float32Array(count); b.set(a.subarray(0, Math.min(old, count))); return b }
-    this.x = grow(this.x); this.y = grow(this.y); this.vx = grow(this.vx); this.vy = grow(this.vy); this.wait = grow(this.wait)
+    this.x = grow(this.x); this.y = grow(this.y); this.vx = grow(this.vx); this.vy = grow(this.vy); this.wait = grow(this.wait); this.loose = grow(this.loose)
     for (let i = old; i < count; i++) { // newcomers walk in from an edge
       const side = i % 3
       this.x[i] = side === 0 ? -20 - Math.random() * 80 : side === 1 ? this.w + 20 + Math.random() * 80 : Math.random() * this.w
@@ -237,6 +238,17 @@ export class Crowd {
   }
 
   pointer(x: number, y: number) { this.pv = Math.min(40, Math.hypot(x - this.px, y - this.py)); this.px = x; this.py = y }
+  /** Everyone near (x, y) jumps out of the way. */
+  blast(x: number, y: number, power = 1) {
+    for (let i = 0; i < this.n; i++) {
+      const dx = this.x[i] - x, dy = this.y[i] - y, d = Math.hypot(dx, dy) || 1
+      if (d > 260) continue
+      const f = (1 - d / 260) * 2600 * power
+      this.vx[i] += (dx / d) * f; this.vy[i] += (dy / d) * f - f * 0.25
+      this.wait[i] = Math.max(this.wait[i], 0.12 + (1 - d / 260) * 0.35)
+      this.loose[i] = 1
+    }
+  }
   leave() { this.px = this.py = -1e4 }
 
   start() {
@@ -274,7 +286,10 @@ export class Crowd {
         const qx = x[i] - this.px, qy = y[i] - this.py, q = qx * qx + qy * qy
         if (q < R2 && q > 0.01) { const d = Math.sqrt(q), push = (1 - d / R) * (260 + this.pv * 26); sx += (qx / d) * push; sy += (qy / d) * push }
       }
-      vx[i] += (sx - vx[i]) * ease; vy[i] += (sy - vy[i]) * ease
+      // Blown away: fly for a moment before getting your footing back.
+      const e = this.loose[i] > 0 ? ease * 0.35 : ease
+      if (this.loose[i] > 0) this.loose[i] -= dt * 2
+      vx[i] += (sx - vx[i]) * e; vy[i] += (sy - vy[i]) * e
       x[i] += vx[i] * dt; y[i] += vy[i] * dt
     }
     this.pv *= 0.9

@@ -70,35 +70,62 @@ func (g *Gemini) GenerateJSON(ctx context.Context, system, prompt string, schema
 		}
 	}
 	g.mu.Unlock()
+	// Ask the best model first. If it is refused we move on at once; if it is
+	// merely slow, the next one starts alongside it and the first good answer wins.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type reply struct {
+		model string
+		raw   json.RawMessage
+		err   error
+	}
+	replies := make(chan reply, len(candidates))
+	started, waiting := 0, 0
+	start := func() {
+		if started == len(candidates) {
+			return
+		}
+		m := candidates[started]
+		started++
+		waiting++
+		go func() {
+			var raw json.RawMessage
+			err := g.tryModel(ctx, m, system, prompt, schema, &raw)
+			replies <- reply{m, raw, err}
+		}()
+	}
+	start()
+	hedge := time.NewTicker(ModelPatience)
+	defer hedge.Stop()
 	var err error
-	for i, model := range candidates {
-		// Don't let one busy model use up the host's patience: every model but
-		// the last gets a limited time before the next one is tried.
-		mctx, cancel := ctx, context.CancelFunc(func() {})
-		if i < len(candidates)-1 {
-			mctx, cancel = context.WithTimeout(ctx, ModelPatience)
-		}
-		err = g.tryModel(mctx, model, system, prompt, schema, out)
-		timedOut := mctx.Err() != nil && ctx.Err() == nil
-		cancel()
-		if err == nil {
-			g.mu.Lock()
-			g.working = model
-			g.mu.Unlock()
-			return nil
-		}
-		var se *StatusError
-		retired := errors.As(err, &se) && (se.Code == http.StatusNotFound || strings.Contains(strings.ToLower(se.Msg), "no longer available"))
-		busy := se != nil && overloaded(se.Code)
-		if !retired && !busy && !timedOut {
-			return err
+	for waiting > 0 {
+		select {
+		case <-hedge.C:
+			start()
+		case r := <-replies:
+			waiting--
+			if r.err == nil {
+				if r.err = json.Unmarshal(r.raw, out); r.err == nil {
+					g.mu.Lock()
+					g.working = r.model
+					g.mu.Unlock()
+					return nil
+				}
+			}
+			err = r.err
+			var se *StatusError
+			retired := errors.As(err, &se) && (se.Code == http.StatusNotFound || strings.Contains(strings.ToLower(se.Msg), "no longer available"))
+			if !retired && !(se != nil && overloaded(se.Code)) {
+				return err
+			}
+			start()
 		}
 	}
 	return err
 }
 
-// ModelPatience is how long one model may take before the next is tried.
-var ModelPatience = 18 * time.Second
+// ModelPatience is how long to wait on one model before also asking the next.
+var ModelPatience = 6 * time.Second
 
 // tryModel asks one model, adapting to a rejected thinking setting and giving
 // an overloaded model one more chance after a short pause.

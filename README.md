@@ -22,6 +22,8 @@
 
 - **Rooms, not one-off polls.** A room holds a whole run of show. The audience joins once and every question that follows appears on their phone by itself. History, analytics and exports stay with the room.
 - **Instant polls:** question and answers on the home page, live in one click. Guest hosts keep their polls for 30 days; signing up (or in) moves everything into the account.
+- **Question of the day:** one new question every day on the home page, answered by everyone who visits, with the last result alongside.
+- **Polls that close themselves** in an hour, a day or a week, and an *allow several answers* option.
 - **Quizzes:** right answers, a timer, up to 1,000 points weighted by speed, and a leaderboard. The answer key never leaves the server until the question closes, timing uses the server clock, and scores are derived from stored answers, so fixing a wrong key re-scores everyone.
 - **Share anywhere:** opt-in public results pages (totals only), an embeddable voting widget, and link previews that show the room's own title.
 - **Ready for strangers:** password reset by email, account deletion, sign-out on password change, room reporting, and an admin page to take rooms down.

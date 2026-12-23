@@ -22,12 +22,17 @@ export default function Crowd({ former, count, interactive, wander, outline, you
     document.addEventListener('visibilitychange', vis)
     const move = (p: PointerEvent) => { const r = cv.getBoundingClientRect(); e.pointer(p.clientX - r.left, p.clientY - r.top) }
     const leave = () => e.leave()
-    if (interactive) { window.addEventListener('pointermove', move, { passive: true }); document.addEventListener('pointerleave', leave) }
+    const down = (p: PointerEvent) => {
+      if ((p.target as HTMLElement).closest?.('form,a,button,[role=dialog]')) return
+      const r = cv.getBoundingClientRect()
+      if (p.clientY > r.top && p.clientY < r.bottom) e.blast(p.clientX - r.left, p.clientY - r.top)
+    }
+    if (interactive) { window.addEventListener('pointermove', move, { passive: true }); window.addEventListener('pointerdown', down, { passive: true }); document.addEventListener('pointerleave', leave) }
     void document.fonts?.ready.then(size) // words are sampled from the display font
     return () => {
       e.stop(); ro.disconnect(); io.disconnect()
       document.removeEventListener('visibilitychange', vis)
-      window.removeEventListener('pointermove', move); document.removeEventListener('pointerleave', leave)
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerdown', down); document.removeEventListener('pointerleave', leave)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

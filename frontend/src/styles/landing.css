@@ -32,9 +32,12 @@
 .hero-q { font-family: var(--display); font-weight: 650; font-size: clamp(20px, 2vw, 28px); line-height: 1.2; letter-spacing: -0.015em; margin: 0 0 12px; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 1.2em; }
 .hero-floor { flex: 1; min-height: 260px; }
 .hero-labels { display: grid; border-top: 3px solid var(--ink); padding-top: 12px; }
-.hero-labels > span { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; padding: 0 6px; font-weight: 550; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+.hero-labels > button { border: 0; background: none; border-radius: 14px; cursor: pointer; transition: background 0.15s, transform 0.2s var(--ease-out); }
+.hero-labels > button:hover { background: rgb(255 255 255 / 0.65); transform: translateY(-2px); }
+.hero-labels > button:active { transform: scale(0.95); }
+.hero-labels > button { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; padding: 6px; font-weight: 550; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
 .hero-labels b { font-size: clamp(24px, 2.4vw, 36px); }
-.hero-labels span span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hero-labels button span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .hero-note { text-align: center; font-size: 14px; color: var(--fg-2); margin: 14px 0 0; }
 @media (max-width: 980px) {
   .hero { min-height: 0; padding-bottom: 24px; }
@@ -142,3 +145,9 @@
 .solo { min-height: 100dvh; padding: 22px var(--gutter); }
 .solo-form { max-width: 400px; margin: 14vh auto 0; display: flex; flex-direction: column; gap: 18px; align-items: stretch; }
 .solo-form p { margin: 0; }
+.composer-more { display: flex; flex-wrap: wrap; gap: 10px 22px; }
+.composer-check { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; color: var(--fg-2); cursor: pointer; }
+.composer-check input { width: 18px; height: 18px; accent-color: var(--ink); margin: 0; }
+.composer-check select { font: inherit; font-weight: 600; color: var(--fg); border: 0; border-bottom: 1px solid var(--line-strong); background: none; padding: 2px 0; cursor: pointer; }
+.lobby-last { margin: auto 0 0; font-size: 15px; color: var(--fg-2); border-top: 1px solid var(--line); padding-top: 14px; }
+.lobby-last b { color: var(--fg); }

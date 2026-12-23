@@ -26,6 +26,9 @@ export default function Lobby({ code }: { code: string }) {
       .catch((e) => setFailed(errMsg(e)))
   }, [code, token])
 
+  const [last, setLast] = useState<{ prompt: string; winner: string; pct: number; voters: number } | null>(null)
+  useEffect(() => { api<{ yesterday: typeof last }>('/daily').then((r) => setLast(r.yesterday)).catch(() => undefined) }, [])
+
   const live = useLiveRoom({
     code, role: 'participant', token: token ?? undefined, enabled: !!token,
     fetchSnapshot: () => api<Snapshot>(`/live/${code}/state`, { token: token! }),
@@ -58,7 +61,7 @@ export default function Lobby({ code }: { code: string }) {
     <div className="lobby dark">
       <div className="lobby-q">
         <div className="row between gap-12 wrap-row">
-          <span className="eyebrow">Room {code} · real votes</span>
+          <span className="eyebrow">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
           <ConnBadge conn={live.conn} degraded={snap.degraded} />
         </div>
         <h3 className="h2 lobby-prompt">{a.prompt}</h3>
@@ -71,12 +74,13 @@ export default function Lobby({ code }: { code: string }) {
           ))}
         </div>
         <p className="faint lobby-note">
-          {mine.length ? 'Counted. Change your mind any time — your old vote moves, it never doubles.' : 'Tap one. Your vote is stored, counted once, and pushed to everyone on this page instantly.'}
+          {mine.length ? 'Counted. You can change your mind until tomorrow’s question.' : 'Tap one. Everyone on this page sees it straight away.'}
         </p>
+        {last && <p className="lobby-last">Last time we asked “{last.prompt}” and <b>{last.winner}</b> won with {Math.round(last.pct)}% of {last.voters.toLocaleString()} {last.voters === 1 ? 'vote' : 'votes'}.</p>}
       </div>
       <div className="lobby-res">
         <ResultsView activity={a} results={snap.results} orientation="vertical" mine={mine} />
-        <p className="mono faint lobby-count">{snap.results?.voters ?? 0} votes in this room so far · {snap.online} here now</p>
+        <p className="mono faint lobby-count">{(snap.results?.voters ?? 0).toLocaleString()} {snap.results?.voters === 1 ? 'vote' : 'votes'} today, {snap.online} {snap.online === 1 ? 'person' : 'people'} here now</p>
       </div>
     </div>
   )

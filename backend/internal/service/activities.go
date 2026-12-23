@@ -106,7 +106,7 @@ func (s *Service) UpdateActivity(ctx context.Context, host, actID bson.ObjectID,
 	}
 	set := bson.M{"kind": next.Kind, "prompt": next.Prompt, "description": next.Description,
 		"options": next.Options, "settings": next.Settings, "updatedAt": time.Now().UTC()}
-	if next.Settings.TimerSec == 0 && a.Status == model.ActLive {
+	if a.Settings.TimerSec > 0 && next.Settings.TimerSec == 0 && a.Status == model.ActLive {
 		set["deadline"] = nil
 	}
 	out, err := s.St.UpdateActivityWhere(ctx, bson.M{"_id": a.ID}, bson.M{"$set": set})

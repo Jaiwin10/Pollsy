@@ -268,3 +268,12 @@ func (a *API) withPreview(c *gin.Context, page []byte) []byte {
 	}
 	return bytes.ReplaceAll(page, []byte(defaultTitle), []byte(html.EscapeString(title)))
 }
+
+func (a *API) daily(c *gin.Context) {
+	last, err := a.svc.LastDaily(c.Request.Context())
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"yesterday": last})
+}

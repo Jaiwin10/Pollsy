@@ -54,8 +54,8 @@ export default function Landing() {
         <section id="demo" className="land-sec">
           <div className="wrap">
             <div className="sec-head">
-              <h2 className="h1 reveal">This one is real. Vote.</h2>
-              <p className="lede reveal">Everyone on this page is in the same room right now. Your vote goes through the same system your audience will use.</p>
+              <h2 className="h1 reveal">Today’s question</h2>
+              <p className="lede reveal">A new one every day, for everyone who visits. This is a real room: vote, and watch other people’s answers arrive.</p>
             </div>
             {meta?.demoCode ? <Lobby code={meta.demoCode} /> : <div className="lobby-skel skeleton" />}
           </div>
@@ -90,16 +90,17 @@ function imagine(d: Draft): number[] {
 
 function Hero() {
   const [ex, setEx] = useState(0)
+  const [touched, setTouched] = useState(false) // stop cycling examples once someone is playing
   const [draft, setDraft] = useState<Draft>({ prompt: '', options: [] })
   const stage = useRef<HTMLDivElement>(null)
   const hero = useRef<HTMLElement>(null)
   const onChange = useCallback((d: Draft) => setDraft(d), [])
   const typed = draft.prompt.trim() !== '' || draft.options.some((o) => o.trim())
   useEffect(() => {
-    if (typed || reducedMotion()) return
+    if (typed || touched || reducedMotion()) return
     const t = window.setInterval(() => { if (!document.hidden && scrollY < innerHeight) setEx((e) => (e + 1) % EXAMPLES.length) }, 6500)
     return () => window.clearInterval(t)
-  }, [typed])
+  }, [typed, touched])
 
   const shown = useMemo<Draft>(() => {
     if (!typed) return EXAMPLES[ex]
@@ -110,7 +111,9 @@ function Hero() {
   const [settled, setSettled] = useState(shown)
   useEffect(() => { const t = window.setTimeout(() => setSettled(shown), typed ? 350 : 0); return () => window.clearTimeout(t) }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   const count = innerWidth < 720 ? 360 : innerWidth < 1200 ? 700 : 1100
-  const shares = useMemo(() => imagine(settled), [settled])
+  const [sway, setSway] = useState<number[]>([])
+  useEffect(() => setSway([]), [settled])
+  const shares = useMemo(() => imagine(settled).map((v, i) => v + (sway[i] ?? 0)), [settled, sway])
   const pct = useMemo(() => split(100, shares), [shares])
   const former = useMemo<Former>(() => columns(shares, () => {
     const s = stage.current!.getBoundingClientRect(), h = hero.current!.getBoundingClientRect()
@@ -126,13 +129,17 @@ function Hero() {
           <p className="lede">Type a question, share one link, and see every answer land live. Polls, quizzes, word clouds and Q&A for whoever you’ve got in front of you.</p>
           <Composer onChange={onChange} example={EXAMPLES[ex]} />
         </div>
-        <div className="hero-stage" aria-hidden="true">
+        <div className="hero-stage">
           <p className="hero-q">{shown.prompt}</p>
           <div className="hero-floor" ref={stage} />
           <div className="hero-labels" style={{ gridTemplateColumns: `repeat(${settled.options.length}, 1fr)` }}>
-            {settled.options.map((o, i) => <span key={i}><b className="num">{pct[i]}%</b><span>{o}</span></span>)}
+            {settled.options.map((o, i) => (
+              <button key={i} type="button" onClick={() => { setTouched(true); setSway((s) => settled.options.map((_, j) => (s[j] ?? 0) + (j === i ? 0.45 : 0))) }} aria-label={`Send people to “${o}”, now ${pct[i]}%`}>
+                <b className="num">{pct[i]}%</b><span>{o}</span>
+              </button>
+            ))}
           </div>
-          <p className="hero-note">A pretend crowd. Yours will be real.</p>
+          <p className="hero-note">A pretend crowd. Tap an answer to win them over.</p>
         </div>
       </div>
     </section>
@@ -172,7 +179,7 @@ function Story() {
     window.scrollTo({ top: scrollY + r.top + ((k + 0.5) / STORY.length) * (r.height - innerHeight), behavior: reducedMotion() ? 'auto' : 'smooth' })
   }
   return (
-    <section id="ways" className="story dark" ref={ref} style={{ height: `${STORY.length * 75 + 100}vh` }}>
+    <section id="ways" className="story dark" data-night ref={ref} style={{ height: `${STORY.length * 75 + 100}vh` }}>
       <div className="story-pin">
         <div className="wrap story-grid">
           <div className="story-copy">
@@ -258,7 +265,7 @@ function Closing({ signedIn }: { signedIn: boolean }) {
   const clean = code.replace(/[^a-z0-9]/gi, '').toUpperCase()
   const join = (e: FormEvent) => { e.preventDefault(); if (clean.length === 6) nav(`/j/${clean}`) }
   return (
-    <section className="closing dark">
+    <section className="closing dark" data-night>
       <h2 className="sr-only">Your room. Your people.</h2>
       <Crowd className="closing-crowd" former={closing} count={innerWidth < 720 ? 420 : 1000} interactive />
       <div className="wrap closing-row">

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A retired model (404) falls through to the next candidate, and the model
@@ -109,5 +110,34 @@ func TestOverloadedModelFallsThrough(t *testing.T) {
 	}
 	if len(calls) != 3 || !strings.Contains(calls[2], Fallbacks[0]) {
 		t.Fatalf("want 2 tries on busy model then %s, got %v", Fallbacks[0], calls)
+	}
+}
+
+// A model that hangs doesn't hold the host up: the next one answers alongside it.
+func TestSlowModelIsOvertaken(t *testing.T) {
+	old := ModelPatience
+	ModelPatience = 30 * time.Millisecond
+	defer func() { ModelPatience = old }()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "slowpoke") {
+			_, _ = io.ReadAll(r.Body)
+			select {
+			case <-r.Context().Done():
+			case <-time.After(3 * time.Second):
+			}
+			return
+		}
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"{\"ok\":true}"}]}}]}`))
+	}))
+	defer srv.Close()
+	g := NewGemini("k", "slowpoke")
+	g.Base = srv.URL
+	var out struct{ OK bool }
+	start := time.Now()
+	if err := g.GenerateJSON(context.Background(), "s", "p", map[string]any{}, &out); err != nil || !out.OK {
+		t.Fatalf("no answer: %v", err)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("waited %v for the slow model", d)
 	}
 }

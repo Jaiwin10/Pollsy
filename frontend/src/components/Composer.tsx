@@ -11,6 +11,8 @@ export interface Draft { prompt: string; options: string[] }
 export default function Composer({ onChange, example }: { onChange: (d: Draft) => void; example: Draft }) {
   const [prompt, setPrompt] = useState('')
   const [options, setOptions] = useState(['', '', ''])
+  const [multi, setMulti] = useState(false)
+  const [close, setClose] = useState(0)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const q = useRef<HTMLInputElement>(null)
@@ -27,7 +29,7 @@ export default function Composer({ onChange, example }: { onChange: (d: Draft) =
     if (filled.length < 2) { setErr('Add at least two answers.'); opts.current[options.findIndex((o) => !o.trim())]?.focus(); return }
     setBusy(true); setErr(null)
     try {
-      const r = await api<{ user: User; room: HostRoom }>('/quick', { body: { prompt, options: filled } })
+      const r = await api<{ user: User; room: HostRoom }>('/quick', { body: { prompt, options: filled, multi, closeInMin: close } })
       setUser(r.user)
       nav(`/app/rooms/${r.room.id}/poll`)
     } catch (e) { setErr(errMsg(e)); setBusy(false) }
@@ -57,6 +59,10 @@ export default function Composer({ onChange, example }: { onChange: (d: Draft) =
           )}
         </div>
       </fieldset>
+      <div className="composer-more">
+        <label className="composer-check"><input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} /> Allow several answers</label>
+        <label className="composer-check">Close voting <select value={close} onChange={(e) => setClose(+e.target.value)}><option value={0}>when I say</option><option value={60}>in an hour</option><option value={1440}>tomorrow</option><option value={10080}>in a week</option></select></label>
+      </div>
       {err && <p className="error-text" role="alert">{err}</p>}
       <div className="composer-go">
         <button className="btn btn-lime btn-hero" disabled={busy}>{busy ? 'Opening your room…' : 'Start this poll'}</button>

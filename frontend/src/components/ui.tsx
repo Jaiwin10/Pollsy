@@ -73,12 +73,12 @@ export function Countdown({ left, total, big }: { left: number | null; total?: n
   const pct = total ? Math.max(0, Math.min(1, left / total)) : 1
   const urgent = left <= 5
   return (
-    <div className={`countdown ${big ? 'big' : ''} ${urgent ? 'urgent' : ''}`} role="timer" aria-live="off" aria-label={`${left} seconds left`}>
+    <div className={`countdown ${big ? 'big' : ''} ${urgent ? 'urgent' : ''}`} role="timer" aria-live="off" aria-label={left > 3599 ? `${Math.round(left / 3600)} hours left` : `${left} seconds left`}>
       <svg viewBox="0 0 44 44" aria-hidden="true">
         <circle cx="22" cy="22" r="19" className="cd-track" />
         <circle cx="22" cy="22" r="19" className="cd-prog" style={{ strokeDashoffset: 119.4 * (1 - pct) }} />
       </svg>
-      <span className="num">{left >= 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : left}</span>
+      <span className="num">{left >= 86400 ? `${Math.round(left / 86400)}d` : left >= 3600 ? `${Math.round(left / 3600)}h` : left >= 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : left}</span>
     </div>
   )
 }

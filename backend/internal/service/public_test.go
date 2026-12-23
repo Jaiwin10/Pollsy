@@ -10,6 +10,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/Jaiwin10/pollsy/backend/internal/model"
+	"github.com/Jaiwin10/pollsy/backend/internal/tally"
 )
 
 func quizInput(prompt string, timer int) ActivityInput {
@@ -265,4 +266,65 @@ func TestAIQuizDraft(t *testing.T) {
 		t.Fatalf("answer key lost: %+v", s)
 	}
 	f.activity(t, s.ActivityInput) // what the Studio sends back must be accepted
+}
+
+func TestDailyQuestionRotatesOnce(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	f.s.Cfg.DemoRoom = true
+	if err := f.s.EnsureDemoRoom(ctx); err != nil {
+		t.Fatal(err)
+	}
+	day := time.Date(2027, 1, 5, 9, 0, 0, 0, time.UTC)
+	done := make(chan bool)
+	for range 4 { // several instances wake up at once
+		go func() { f.s.rotateDailyAt(ctx, day); done <- true }()
+	}
+	for range 4 {
+		<-done
+	}
+	r, _ := f.s.St.RoomByCode(ctx, DemoCode)
+	acts, _ := f.s.St.ActivitiesByRoom(ctx, r.ID)
+	if len(acts) != 2 || acts[1].Prompt != dailyFor(day).Prompt || acts[1].Status != model.ActLive || acts[0].Status != model.ActClosed {
+		t.Fatalf("rotation wrong: %+v", acts)
+	}
+	res, err := f.s.Join(ctx, DemoCode, JoinInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	who, _ := f.s.ParseParticipant(res.Token)
+	f.answer(t, who, &acts[1], acts[1].Options[1].ID)
+	f.s.rotateDailyAt(ctx, day.AddDate(0, 0, 1))
+	last, err := f.s.LastDaily(ctx)
+	if err != nil || last == nil || last.Winner != acts[1].Options[1].Label || last.Voters != 1 {
+		t.Fatalf("yesterday = %+v %v", last, err)
+	}
+	for i := range dailyQuestions { // every question must pass our own rules
+		if err := tally.NormalizeActivity(dailyFor(day.AddDate(0, 0, i)), newOptionID); err != nil {
+			t.Fatalf("question %d: %v", i, err)
+		}
+	}
+}
+
+func TestInstantPollClosesItself(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	in := QuickInput{Prompt: "Back in an hour?", Options: []string{"Yes", "No"}, CloseInMin: 60}
+	r, err := f.s.QuickPoll(ctx, f.host, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := f.s.St.ActivityByID(ctx, *r.ActiveActivityID)
+	if a.Deadline == nil || time.Until(*a.Deadline) < 59*time.Minute {
+		t.Fatalf("deadline %v", a.Deadline)
+	}
+	_, _ = f.s.St.UpdateActivityWhere(ctx, bson.M{"_id": a.ID}, bson.M{"$set": bson.M{"deadline": time.Now().Add(-time.Second)}})
+	f.s.expireTimers(ctx)
+	if a, _ = f.s.St.ActivityByID(ctx, a.ID); a.Status != model.ActClosed {
+		t.Fatal("still open")
+	}
+	in.CloseInMin = 99999999
+	if _, err := f.s.QuickPoll(ctx, f.host, in); code(err) != "invalid_close" {
+		t.Fatalf("want invalid_close, got %v", err)
+	}
 }
