@@ -7,7 +7,7 @@ Pollsy turns a room full of people into one clear picture, so the interface is b
 | Where | What the crowd does |
 |---|---|
 | Home page | Acts out the poll you are typing (labelled as a pretend crowd) |
-| Home page, scrolling | Regroups into each question type |
+| Home page carousel | Each card on the 3D ring has its own crowd, which regroups when the card comes to the front |
 | Waiting screen, presenter lobby | One person per person really in the room; yours has a marker |
 | Sign-in, 404 | Decoration |
 

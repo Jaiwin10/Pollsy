@@ -39,7 +39,7 @@
 
 ## The signature: a crowd becomes an answer
 
-The home page is run by a crowd: about 1,100 tiny people on one canvas who scatter from your cursor and run into formation. As you type a question and its answers, they line up as *your* poll. Scroll, and the same crowd forms a quiz podium, a scale, a ranking and a word cloud. In a real room the idea becomes literal: the waiting screen and the big screen show one little person for each person who has actually joined.
+The home page is run by a crowd: about 1,100 tiny people on one canvas who scatter from your cursor and run into formation. As you type a question and its answers, they line up as *your* poll. Spin the 3D ring below with your cursor to see crowds form a quiz podium, a scale, a ranking and a word cloud. In a real room the idea becomes literal: the waiting screen and the big screen show one little person for each person who has actually joined.
 
 The earlier liquid intro still opens the site on computers (skippable, shown once, replayable at `/?intro`), and answers are still vessels that fill as votes arrive. See [docs/DESIGN.md](docs/DESIGN.md).
 

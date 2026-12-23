@@ -4,6 +4,7 @@ import Lenis from 'lenis'
 import LiquidIntro from '../components/LiquidIntro'
 import Lobby from '../components/Lobby'
 import Crowd from '../components/Crowd'
+import Carousel, { type Slide } from '../components/Carousel'
 import Composer, { type Draft } from '../components/Composer'
 import { SiteFooter, SiteNav } from '../components/Site'
 import { useReveal } from '../components/ui'
@@ -50,7 +51,7 @@ export default function Landing() {
       <SiteNav />
       <main id="main">
         <Hero />
-        <Story />
+        <Carousel items={STORY} />
         <section id="demo" className="land-sec">
           <div className="wrap">
             <div className="sec-head">
@@ -148,10 +149,10 @@ function Hero() {
 
 /* ------------------------------------------------------------------ story: one crowd, six ways to answer */
 
-const stageRect = (w: number, h: number): Rect => (w < 720 ? { x: 20, y: h * 0.1, w: w - 40, h: h * 0.8 } : { x: w * 0.06, y: h * 0.14, w: w * 0.88, h: h * 0.72 })
+const stageRect = (w: number, h: number): Rect => ({ x: w * 0.08, y: h * 0.1, w: w * 0.84, h: h * 0.84 })
 const word = (t: string, c: number, x: number, y: number, w: number, h: number): Former => spell(t, (W, H) => { const r = stageRect(W, H); return { x: r.x + r.w * x, y: r.y + r.h * y, w: r.w * w, h: r.h * h } }, [c])
-const wordCloud = together([[word('curious', 0, 0, 0.36, 1, 0.42), 50], [word('calm', 3, 0.02, 0, 0.42, 0.3), 23], [word('brave', 1, 0.5, 0, 0.5, 0.3), 27]])
-const STORY: { t: string; b: string; f: Former }[] = [
+const wordCloud = together([[word('bold', 0, 0, 0.46, 1, 0.54), 62], [word('calm', 3, 0.14, 0, 0.72, 0.38), 38]])
+const STORY: Slide[] = [
   { t: 'Polls that settle it', b: 'Pick one, or pick several. The result fills in as people tap, and the winner gets stamped when you close it.', f: columns([44, 27, 18, 11], stageRect) },
   { t: 'Quizzes with a podium', b: 'Set the right answer and a timer. Faster answers score more, and the leaderboard reshuffles after every question.', f: podium(stageRect) },
   { t: 'Scales that show the spread', b: 'Not just an average. See whether the room agrees, or is split down the middle.', f: columns([3, 5, 9, 14, 22, 26, 18, 10, 6, 3], stageRect, [2, 2, 2, 3, 3, 6, 6, 0, 0, 0], 0.12) },
@@ -159,46 +160,6 @@ const STORY: { t: string; b: string; f: Former }[] = [
   { t: 'Word clouds that grow', b: 'Short answers, big picture. The more people say it, the bigger it gets. Hide anything you don’t want on screen.', f: wordCloud },
   { t: 'Questions from the back row', b: 'People ask, everyone upvotes, and the best question rises to the top. Approve them first if you’d rather.', f: spell('why?', stageRect, [3, 3, 3, 1]) },
 ]
-
-function Story() {
-  const [i, setI] = useState(0)
-  const ref = useRef<HTMLElement>(null)
-  useEffect(() => {
-    const on = () => {
-      const r = ref.current?.getBoundingClientRect()
-      if (!r) return
-      const p = -r.top / Math.max(1, r.height - innerHeight)
-      setI(Math.max(0, Math.min(STORY.length - 1, Math.floor(p * STORY.length))))
-    }
-    on()
-    window.addEventListener('scroll', on, { passive: true })
-    return () => window.removeEventListener('scroll', on)
-  }, [])
-  const go = (k: number) => {
-    const r = ref.current!.getBoundingClientRect()
-    window.scrollTo({ top: scrollY + r.top + ((k + 0.5) / STORY.length) * (r.height - innerHeight), behavior: reducedMotion() ? 'auto' : 'smooth' })
-  }
-  return (
-    <section id="ways" className="story dark" data-night ref={ref} style={{ height: `${STORY.length * 75 + 100}vh` }}>
-      <div className="story-pin">
-        <div className="wrap story-grid">
-          <div className="story-copy">
-            <h2 className="h2">One crowd, six ways to answer</h2>
-            <ol className="story-list">
-              {STORY.map((s, k) => (
-                <li key={s.t} className={k === i ? 'on' : ''}>
-                  <button onClick={() => go(k)} aria-current={k === i ? 'step' : undefined}>{s.t}</button>
-                  <p>{s.b}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-          <div className="story-stage"><Crowd former={STORY[i].f} count={innerWidth < 720 ? 320 : 820} interactive /></div>
-        </div>
-      </div>
-    </section>
-  )
-}
 
 /* ------------------------------------------------------------------ the real product */
 

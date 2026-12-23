@@ -38,6 +38,9 @@ function blocks(n: number, counts: number[], boxes: Rect[], up: boolean, colors:
   let sp = 40
   counts.forEach((k, i) => { if (k) sp = Math.min(sp, Math.sqrt((boxes[i].w * boxes[i].h) / k)) })
   sp = Math.max(4, Math.min(24, sp * 0.97))
+  // Whole people per row waste a little width: shrink until the fullest block fits.
+  const long = (i: number) => Math.ceil(counts[i] / Math.max(1, Math.floor((up ? boxes[i].w : boxes[i].h) / sp))) * sp
+  while (sp > 3 && counts.some((k, i) => k > 0 && long(i) > (up ? boxes[i].h : boxes[i].w))) sp *= 0.97
   const f = alloc(n, sp * 1.12)
   let p = 0
   counts.forEach((k, i) => {
@@ -235,6 +238,14 @@ export class Crowd {
       this.size = this.f.size
       this.draw()
     }
+  }
+
+  /** Skip the running about: stand everyone in place and draw once. */
+  settle() {
+    if (!this.w) return
+    for (let i = 0; i < this.n; i++) { const k = this.perm[i]; this.x[i] = this.f.x[k]; this.y[i] = this.f.y[k]; this.vx[i] = this.vy[i] = this.wait[i] = 0 }
+    this.size = this.f.size
+    this.draw()
   }
 
   pointer(x: number, y: number) { this.pv = Math.min(40, Math.hypot(x - this.px, y - this.py)); this.px = x; this.py = y }

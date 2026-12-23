@@ -3,22 +3,28 @@ import { Crowd as Engine, mingle, type Former } from '../lib/crowd'
 import { reducedMotion } from '../lib/format'
 
 /** Canvas host for the crowd. Pass a new `former` to make everyone regroup. */
-export default function Crowd({ former, count, interactive, wander, outline, you, className = '' }: {
+export default function Crowd({ former, count, interactive, wander, outline, you, run = true, className = '' }: {
   former: Former; count: number; interactive?: boolean; wander?: number; outline?: boolean; you?: boolean; className?: string
+  /** false: stand still in formation, costing nothing per frame. */
+  run?: boolean
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const eng = useRef<Engine | null>(null)
   const first = useRef(true)
+  const seen = useRef(false)
+  const go = useRef(run)
+  go.current = run
   useEffect(() => {
     const cv = ref.current!
     const e = new Engine(cv, { count, former, interactive, wander, outline, you, still: reducedMotion() })
     eng.current = e
-    const size = () => e.resize(cv.clientWidth, cv.clientHeight)
+    const size = () => { e.resize(cv.clientWidth, cv.clientHeight); if (!go.current) e.settle() }
+    const sync = () => (seen.current && !document.hidden && go.current ? e.start() : e.stop())
     const ro = new ResizeObserver(size)
     ro.observe(cv)
-    const io = new IntersectionObserver(([x]) => (x.isIntersecting && !document.hidden ? e.start() : e.stop()))
+    const io = new IntersectionObserver(([x]) => { seen.current = x.isIntersecting; sync() })
     io.observe(cv)
-    const vis = () => (document.hidden ? e.stop() : e.start())
+    const vis = sync
     document.addEventListener('visibilitychange', vis)
     const move = (p: PointerEvent) => { const r = cv.getBoundingClientRect(); e.pointer(p.clientX - r.left, p.clientY - r.top) }
     const leave = () => e.leave()
@@ -36,8 +42,13 @@ export default function Crowd({ former, count, interactive, wander, outline, you
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  useEffect(() => { if (first.current) { first.current = false; return } eng.current?.form(former) }, [former])
+  useEffect(() => { if (first.current) { first.current = false; return } eng.current?.form(former); if (!go.current) eng.current?.settle() }, [former])
   useEffect(() => { eng.current?.setCount(count) }, [count])
+  useEffect(() => {
+    const e = eng.current
+    if (!e) return
+    if (run) { if (seen.current && !document.hidden) e.start() } else { e.stop(); e.settle() }
+  }, [run])
   return <canvas ref={ref} className={`crowd ${className}`} aria-hidden="true" />
 }
 

@@ -210,7 +210,7 @@ const CAST: { m: string; c: number[]; x: number; y: number; s: number; z: number
   { m: 'ball', c: LAV, x: 0.69, y: 0.07, s: 0.022, z: 30 },
 ]
 
-const TEXT = 'main h1, main h2, .lede, .hero-labels, .hero-q, .story-list, .land-links, .facts summary, .facts details[open] p, .shot figcaption, .join-form, .auth-form, .solo-form, .legal-body li, .pr-lobby-grid, .present .countdown, .pr-join, .pr-prompt, .pr-foot'
+const TEXT = 'main h1, main h2, .lede, .hero-labels, .hero-q, .ring-hint, .land-links, .facts summary, .facts details[open] p, .shot figcaption, .join-form, .auth-form, .solo-form, .legal-body li, .pr-lobby-grid, .present .countdown, .pr-join, .pr-prompt, .pr-foot'
 
 interface Body { x: number; y: number; vx: number; vy: number; r: number; sx: number; sy: number; sz: number; wx: number; wy: number; held: boolean }
 
