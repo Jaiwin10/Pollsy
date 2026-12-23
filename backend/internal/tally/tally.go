@@ -38,7 +38,7 @@ var (
 type InvalidError struct{ Reason string }
 
 func (e *InvalidError) Error() string { return e.Reason }
-func (e *InvalidError) Unwrap() error  { return ErrInvalid }
+func (e *InvalidError) Unwrap() error { return ErrInvalid }
 
 func invalid(format string, a ...any) error { return &InvalidError{Reason: fmt.Sprintf(format, a...)} }
 
@@ -53,6 +53,7 @@ const (
 	MaxOptions        = 10
 	MaxWordLen        = 28
 	MaxTimerSec       = 3600
+	MaxQuizOptions    = 6
 )
 
 var validResults = map[string]bool{
@@ -81,7 +82,39 @@ func NormalizeActivity(a *model.Activity, newID func() string) error {
 		return invalid("timer must be between 0 and %d seconds", MaxTimerSec)
 	}
 
+	if a.Kind != model.KindQuiz {
+		s.Correct, s.Explain = nil, ""
+	}
 	switch a.Kind {
+	case model.KindQuiz:
+		if err := normalizeOptions(a, newID); err != nil {
+			return err
+		}
+		if len(a.Options) > MaxQuizOptions {
+			return invalid("a quiz question can have at most %d answers", MaxQuizOptions)
+		}
+		seen := map[string]bool{}
+		correct := []string{}
+		for _, id := range s.Correct {
+			if hasOption(a, id) && !seen[id] {
+				seen[id] = true
+				correct = append(correct, id)
+			}
+		}
+		if len(correct) == 0 {
+			return invalid("mark the right answer")
+		}
+		if len(correct) == len(a.Options) {
+			return invalid("at least one answer has to be wrong")
+		}
+		s.Correct = correct
+		s.Explain = truncate(cleanText(s.Explain), 240)
+		// A quiz is only fair if answers are final and the split stays hidden
+		// until time is up. Players appear on the leaderboard by nickname.
+		s.AllowChange, s.Anonymous, s.MaxPicks = false, false, 0
+		if s.Results != model.ShowNever {
+			s.Results = model.ShowOnClose
+		}
 	case model.KindChoice, model.KindMulti, model.KindRank:
 		if err := normalizeOptions(a, newID); err != nil {
 			return err
@@ -161,7 +194,7 @@ func validOptionID(id string) bool { return optionIDRe.MatchString(id) }
 // not matter) so equal answers compare equal.
 func NormalizePayload(a *model.Activity, p model.Payload) (model.Payload, error) {
 	switch a.Kind {
-	case model.KindChoice:
+	case model.KindChoice, model.KindQuiz:
 		if len(p.Choices) != 1 {
 			return p, invalid("pick exactly one option")
 		}
@@ -314,7 +347,7 @@ func eqStrings(a, b []string) bool {
 func Contribution(a *model.Activity, p model.Payload) map[string]int64 {
 	c := map[string]int64{VotersField: 1}
 	switch a.Kind {
-	case model.KindChoice, model.KindMulti:
+	case model.KindChoice, model.KindMulti, model.KindQuiz:
 		for _, id := range p.Choices {
 			c["o:"+id]++
 		}
@@ -374,7 +407,7 @@ const MaxCloudWords = 80
 func Build(a *model.Activity, counts map[string]int64) *model.Results {
 	r := &model.Results{Voters: counts[VotersField]}
 	switch a.Kind {
-	case model.KindChoice, model.KindMulti:
+	case model.KindChoice, model.KindMulti, model.KindQuiz:
 		for _, o := range a.Options {
 			n := counts["o:"+o.ID]
 			r.Options = append(r.Options, model.OptionResult{ID: o.ID, Label: o.Label, Count: n, Pct: pct(n, r.Voters)})
@@ -426,6 +459,43 @@ func pct(n, total int64) float64 {
 		return 0
 	}
 	return math.Round(float64(n)/float64(total)*1000) / 10
+}
+
+// ---------------------------------------------------------------------------
+// Quiz scoring
+// ---------------------------------------------------------------------------
+
+// IsCorrect reports whether a quiz answer is right.
+func IsCorrect(a *model.Activity, p model.Payload) bool {
+	if len(p.Choices) != 1 {
+		return false
+	}
+	for _, id := range a.Settings.Correct {
+		if id == p.Choices[0] {
+			return true
+		}
+	}
+	return false
+}
+
+// Points scores a quiz answer: nothing when wrong; when right, 500 points plus
+// up to 500 more for speed. Untimed questions are worth a flat 1,000. Scores
+// are derived from the stored answer, so fixing an answer key re-scores everyone.
+func Points(a *model.Activity, p model.Payload, elapsedMs int64) int64 {
+	if !IsCorrect(a, p) {
+		return 0
+	}
+	total := int64(a.Settings.TimerSec) * 1000
+	if total <= 0 {
+		return 1000
+	}
+	if elapsedMs < 0 {
+		elapsedMs = 0
+	}
+	if elapsedMs > total {
+		elapsedMs = total
+	}
+	return 1000 - 500*elapsedMs/total
 }
 
 // ---------------------------------------------------------------------------

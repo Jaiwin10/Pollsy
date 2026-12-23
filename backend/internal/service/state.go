@@ -19,20 +19,22 @@ const (
 // it on connect and after any detected gap in the event sequence, so missed
 // Pub/Sub messages can never leave a screen permanently wrong.
 type Snapshot struct {
-	Role         string            `json:"role"`
-	Room         RoomPublic        `json:"room"`
-	Seq          int64             `json:"seq"`
-	Online       int64             `json:"online"`
-	Activity     *PublicActivity   `json:"activity"`
-	Results      *model.Results    `json:"results"`
-	Position     int               `json:"position"`
-	Total        int               `json:"total"`
-	MyVote       *model.Payload    `json:"myVote,omitempty"`
-	Questions    []model.Question  `json:"questions"`
-	MyUpvotes    []string          `json:"myUpvotes,omitempty"`
-	Reactions    map[string]int64  `json:"reactions"`
-	Degraded     bool              `json:"degraded"`
-	Participant  *model.Participant `json:"participant,omitempty"`
+	Role        string             `json:"role"`
+	Room        RoomPublic         `json:"room"`
+	Seq         int64              `json:"seq"`
+	Online      int64              `json:"online"`
+	Activity    *PublicActivity    `json:"activity"`
+	Results     *model.Results     `json:"results"`
+	Position    int                `json:"position"`
+	Total       int                `json:"total"`
+	MyVote      *model.Payload     `json:"myVote,omitempty"`
+	Questions   []model.Question   `json:"questions"`
+	MyUpvotes   []string           `json:"myUpvotes,omitempty"`
+	Reactions   map[string]int64   `json:"reactions"`
+	Degraded    bool               `json:"degraded"`
+	Participant *model.Participant `json:"participant,omitempty"`
+	Leaderboard *Leaderboard       `json:"leaderboard,omitempty"` // after a quiz question closes, and at the end
+	Nickname    string             `json:"nickname,omitempty"`    // shown on leaderboards when no name was given
 }
 
 type Viewer struct {
@@ -112,7 +114,20 @@ func (s *Service) Snapshot(ctx context.Context, r *model.Room, v Viewer) (*Snaps
 			}
 		}
 	}
+	quizDone := snap.Activity != nil && snap.Activity.Kind == model.KindQuiz && snap.Activity.Status == model.ActClosed
+	if quizDone || r.Status == model.RoomEnded {
+		var me *bson.ObjectID
+		if v.Participant != nil {
+			me = &v.Participant.ID
+		}
+		if lb, err := s.LeaderboardFor(ctx, r.ID, acts, me); err != nil {
+			s.Log.Warn("leaderboard unavailable", "room", r.ID.Hex(), "err", err)
+		} else {
+			snap.Leaderboard = lb
+		}
+	}
 	if v.Participant != nil {
+		snap.Nickname = Nickname(v.Participant.ID)
 		if p, err := s.St.ParticipantByID(ctx, v.Participant.ID); err == nil {
 			snap.Participant = p
 		}

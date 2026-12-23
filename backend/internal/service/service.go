@@ -36,6 +36,7 @@ var (
 	ErrUnauthorized = E(http.StatusUnauthorized, "unauthorized", "Please sign in to continue.")
 	ErrForbidden    = E(http.StatusForbidden, "forbidden", "You don't have access to this room.")
 	ErrRoomNotFound = E(http.StatusNotFound, "room_not_found", "We couldn't find a room with that code.")
+	ErrRoomBlocked  = E(http.StatusGone, "room_blocked", "This room was taken down for breaking the terms of use.")
 	ErrActNotFound  = E(http.StatusNotFound, "activity_not_found", "That activity doesn't exist.")
 	ErrUnavailable  = E(http.StatusServiceUnavailable, "unavailable", "We're having trouble saving right now. Please try again in a moment.")
 )
@@ -55,6 +56,8 @@ type Service struct {
 	pulse *pulseBuffer
 	pub   *resultsPublisher
 	AI    AIProvider
+	Mail  Mailer
+	board boardCache
 
 	Stats Stats
 }
@@ -90,6 +93,7 @@ func (s *Service) Run(ctx context.Context) {
 		{"expire-timers", 1 * time.Second, s.expireTimers},
 		{"verify-counters", 30 * time.Second, s.verifyCounters},
 		{"flush-pulse", 3 * time.Second, s.flushPulse},
+		{"purge-guests", 20 * time.Minute, s.purgeGuests},
 	}
 	for _, l := range loops {
 		wg.Add(1)

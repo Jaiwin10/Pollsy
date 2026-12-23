@@ -27,6 +27,68 @@ func (s *Store) UserByID(ctx context.Context, id bson.ObjectID) (*model.User, er
 	return one[model.User](ctx, s.Users, bson.M{"_id": id})
 }
 
+// UpdateUser applies update to one user and returns the new record.
+func (s *Store) UpdateUser(ctx context.Context, filter, update bson.M) (*model.User, error) {
+	var u model.User
+	err := s.Users.FindOneAndUpdate(ctx, filter, update, options.FindOneAndUpdate().SetReturnDocument(options.After)).Decode(&u)
+	if err == mongo.ErrNoDocuments {
+		return nil, ErrNotFound
+	}
+	return &u, err
+}
+
+func (s *Store) DeleteUser(ctx context.Context, id bson.ObjectID) error {
+	_, err := s.Users.DeleteOne(ctx, bson.M{"_id": id})
+	return err
+}
+
+// TransferRooms moves everything one host owns to another.
+func (s *Store) TransferRooms(ctx context.Context, from, to bson.ObjectID) error {
+	return s.Tx(ctx, func(ctx context.Context) error {
+		if _, err := s.Rooms.UpdateMany(ctx, bson.M{"hostId": from}, bson.M{"$set": bson.M{"hostId": to}}); err != nil {
+			return err
+		}
+		_, err := s.Activities.UpdateMany(ctx, bson.M{"hostId": from}, bson.M{"$set": bson.M{"hostId": to}})
+		return err
+	})
+}
+
+// RoomIDsByHost returns every room a host owns, without a page limit.
+func (s *Store) RoomIDsByHost(ctx context.Context, host bson.ObjectID) ([]bson.ObjectID, error) {
+	rooms, err := many[model.Room](ctx, s.Rooms, bson.M{"hostId": host}, options.Find().SetProjection(bson.M{"_id": 1}))
+	ids := make([]bson.ObjectID, 0, len(rooms))
+	for _, r := range rooms {
+		ids = append(ids, r.ID)
+	}
+	return ids, err
+}
+
+func (s *Store) CountRooms(ctx context.Context, host bson.ObjectID) (int64, error) {
+	return s.Rooms.CountDocuments(ctx, bson.M{"hostId": host})
+}
+
+// ExpiredGuests returns guest hosts created before t who never signed up.
+func (s *Store) ExpiredGuests(ctx context.Context, t time.Time, limit int64) ([]model.User, error) {
+	return many[model.User](ctx, s.Users, bson.M{"guest": true, "createdAt": bson.M{"$lt": t}}, options.Find().SetLimit(limit))
+}
+
+// ---------------------------------------------------------------- abuse reports
+
+func (s *Store) InsertReport(ctx context.Context, r *model.AbuseReport) error {
+	_, err := s.Reports.InsertOne(ctx, r)
+	return err
+}
+
+func (s *Store) OpenReports(ctx context.Context) ([]model.AbuseReport, error) {
+	return many[model.AbuseReport](ctx, s.Reports, bson.M{"resolved": false},
+		options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}).SetLimit(300))
+}
+
+func (s *Store) ResolveReports(ctx context.Context, room bson.ObjectID) error {
+	_, err := s.Reports.UpdateMany(ctx, bson.M{"roomId": room}, bson.M{"$set": bson.M{"resolved": true}})
+	return err
+}
+
 // ---------------------------------------------------------------- rooms
 
 func (s *Store) InsertRoom(ctx context.Context, r *model.Room) error {
@@ -120,6 +182,7 @@ func (s *Store) DeleteRoom(ctx context.Context, id bson.ObjectID) error {
 			{s.Activities, bson.M{"roomId": id}},
 			{s.Participants, bson.M{"roomId": id}},
 			{s.Pulse, bson.M{"roomId": id}},
+			{s.Reports, bson.M{"roomId": id}},
 			{s.Rooms, bson.M{"_id": id}},
 		} {
 			if _, err := step.c.DeleteMany(ctx, step.f); err != nil {
@@ -196,6 +259,15 @@ func (s *Store) ParticipantByID(ctx context.Context, id bson.ObjectID) (*model.P
 	return one[model.Participant](ctx, s.Participants, bson.M{"_id": id})
 }
 
+func (s *Store) ParticipantNames(ctx context.Context, ids []bson.ObjectID) (map[bson.ObjectID]string, error) {
+	ps, err := many[model.Participant](ctx, s.Participants, bson.M{"_id": bson.M{"$in": ids}}, options.Find().SetProjection(bson.M{"name": 1}))
+	out := make(map[bson.ObjectID]string, len(ps))
+	for _, p := range ps {
+		out[p.ID] = p.Name
+	}
+	return out, err
+}
+
 func (s *Store) UpdateParticipantName(ctx context.Context, id bson.ObjectID, name string) error {
 	_, err := s.Participants.UpdateOne(ctx, bson.M{"_id": id}, bson.M{"$set": bson.M{"name": name}})
 	return err
@@ -214,6 +286,12 @@ func (s *Store) VoteFor(ctx context.Context, activityID, participantID bson.Obje
 func (s *Store) VotesByActivity(ctx context.Context, activityID bson.ObjectID) ([]model.Vote, error) {
 	return many[model.Vote](ctx, s.Votes, bson.M{"activityId": activityID},
 		options.Find().SetSort(bson.D{{Key: "createdAt", Value: 1}}))
+}
+
+// QuizVotes returns the fields needed to score a set of quiz questions.
+func (s *Store) QuizVotes(ctx context.Context, activityIDs []bson.ObjectID) ([]model.Vote, error) {
+	return many[model.Vote](ctx, s.Votes, bson.M{"activityId": bson.M{"$in": activityIDs}},
+		options.Find().SetProjection(bson.M{"activityId": 1, "participantId": 1, "payload": 1, "elapsedMs": 1}))
 }
 
 func (s *Store) CountVotes(ctx context.Context, activityID bson.ObjectID) (int64, error) {

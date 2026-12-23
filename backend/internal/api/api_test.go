@@ -36,7 +36,7 @@ type harness struct {
 	host *http.Client
 }
 
-func newHarness(t *testing.T) *harness {
+func newHarness(t *testing.T, static ...string) *harness {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	st, err := store.Connect(ctx, getenv("TEST_MONGO_URI", "mongodb://127.0.0.1:27017/?replicaSet=rs0"), fmt.Sprintf("pollsy_apitest_%d", time.Now().UnixNano()))
@@ -50,8 +50,11 @@ func newHarness(t *testing.T) *harness {
 		t.Skipf("redis unavailable: %v", err)
 	}
 	cfg := config.Config{Env: "test", JWTSecret: "test-secret-test-secret-test-secret!!", SessionTTL: time.Hour,
-		AllowedOrigins: []string{"http://app.test"}, RLAPIPerMin: 100000, RLAuthPerMin: 100000, RLJoinPerMin: 100000,
+		AllowedOrigins: []string{"http://app.test"}, RLAPIPerMin: 100000, RLAuthPerMin: 100000, RLJoinPerMin: 100000, RLQuickPerHour: 100000, PublicURL: "https://pollsy.test",
 		RLVotePer10s: 1000, RLReactPer5s: 1000, RLAskPerMin: 1000}
+	if len(static) > 0 {
+		cfg.StaticDir = static[0]
+	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	svc := service.New(cfg, st, lv, log)
 	hub := ws.NewHub(svc)
@@ -239,5 +242,97 @@ func TestLiveLoopOverWebSockets(t *testing.T) {
 	burst := read(presenter, "reactions")
 	if get(burst, "d", "burst", "🔥") != float64(1) {
 		t.Fatalf("reaction burst wrong: %v", burst)
+	}
+}
+
+// Someone with no account asks a question, a stranger answers it, the results
+// page works, and signing up keeps the poll.
+func TestInstantPollThenSignUp(t *testing.T) {
+	h := newHarness(t)
+	anon := &http.Client{}
+	if code, _ := h.do(t, h.host, "POST", "/api/quick", map[string]any{"prompt": "Lunch?", "options": []string{"Dosa"}}); code != 400 {
+		t.Fatalf("one option should be refused, got %d", code)
+	}
+	if code, _ := h.do(t, h.host, "GET", "/api/auth/me", nil); code != 401 {
+		t.Fatal("a refused poll must not leave a session behind")
+	}
+	code, body := h.do(t, h.host, "POST", "/api/quick", map[string]any{"prompt": "Where should we eat?", "options": []string{"Dosa", "Pizza", ""}})
+	if code != 201 || get(body, "user", "guest") != true || get(body, "room", "status") != "live" {
+		t.Fatalf("quick poll = %d %v", code, body)
+	}
+	room, rid := get(body, "room", "code").(string), get(body, "room", "id").(string)
+	_, joined := h.do(t, anon, "POST", "/api/join/"+room, map[string]any{})
+	tok := "Bearer " + joined["token"].(string)
+	_, st := h.do(t, anon, "GET", "/api/live/"+room+"/state", nil, "Authorization", tok)
+	aid := get(st, "activity", "id").(string)
+	opt := get(st, "activity", "options").([]any)[0].(map[string]any)["id"].(string)
+	if code, b := h.do(t, anon, "POST", "/api/live/activities/"+aid+"/votes", map[string]any{"payload": map[string]any{"choices": []string{opt}}, "requestId": "quick-poll-1"}, "Authorization", tok); code != 201 {
+		t.Fatalf("vote = %d %v", code, b)
+	}
+	if code, rep := h.do(t, anon, "GET", "/api/results/"+room, nil); code != 200 || rep["answers"] != float64(1) {
+		t.Fatalf("public results = %d %v", code, rep)
+	}
+	if code, me := h.do(t, h.host, "POST", "/api/auth/register", map[string]any{"name": "Asha", "email": "asha@b.co", "password": "longenough"}); code != 201 || get(me, "user", "guest") != nil {
+		t.Fatalf("claim = %d %v", code, me)
+	}
+	if code, _ := h.do(t, h.host, "GET", "/api/rooms/"+rid, nil); code != 200 {
+		t.Fatal("the poll was lost when signing up")
+	}
+}
+
+func TestPasswordChangeSignsOutOtherDevices(t *testing.T) {
+	h := newHarness(t)
+	cred := map[string]any{"email": "dev@b.co", "password": "longenough"}
+	h.do(t, h.host, "POST", "/api/auth/register", map[string]any{"name": "Dev", "email": "dev@b.co", "password": "longenough"})
+	jar, _ := cookiejar.New(nil)
+	other := &http.Client{Jar: jar}
+	h.do(t, other, "POST", "/api/auth/login", cred)
+	if code, _ := h.do(t, h.host, "POST", "/api/account/password", map[string]any{"current": "wrong-one", "next": "brand-new-pass"}); code != 403 {
+		t.Fatalf("wrong current password = %d", code)
+	}
+	if code, _ := h.do(t, h.host, "POST", "/api/account/password", map[string]any{"current": "longenough", "next": "brand-new-pass"}); code != 200 {
+		t.Fatalf("change = %d", code)
+	}
+	if code, _ := h.do(t, h.host, "GET", "/api/auth/me", nil); code != 200 {
+		t.Fatal("this device should stay signed in")
+	}
+	if code, _ := h.do(t, other, "GET", "/api/auth/me", nil); code != 401 {
+		t.Fatal("other device should be signed out")
+	}
+	if code, _ := h.do(t, h.host, "GET", "/api/admin", nil); code != 404 {
+		t.Fatal("admin area must be hidden from normal hosts")
+	}
+	if code, _ := h.do(t, h.host, "POST", "/api/account/delete", map[string]any{"password": "brand-new-pass"}); code != 204 {
+		t.Fatal("delete account failed")
+	}
+	if code, _ := h.do(t, h.host, "POST", "/api/auth/login", map[string]any{"email": "dev@b.co", "password": "brand-new-pass"}); code != 401 {
+		t.Fatal("deleted account can still sign in")
+	}
+}
+
+// Only the widget may be framed, and a room title can't inject HTML into the page.
+func TestEmbedHeadersAndLinkPreview(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.WriteFile(dir+"/index.html", []byte(`<title>`+defaultTitle+`</title><meta content="`+originMarker+`/og.png">`), 0o600)
+	h := newHarness(t, dir)
+	page := func(path string) (http.Header, string) {
+		resp, err := http.Get(h.srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.Header, string(b)
+	}
+	if hd, _ := page("/embed/ABCDEF"); hd.Get("X-Frame-Options") != "" || !strings.Contains(hd.Get("Content-Security-Policy"), "frame-ancestors *") {
+		t.Fatal("widget can't be embedded")
+	}
+	if hd, body := page("/app"); hd.Get("X-Frame-Options") != "SAMEORIGIN" || strings.Contains(hd.Get("Content-Security-Policy"), "frame-ancestors *") || !strings.Contains(body, "https://pollsy.test/og.png") {
+		t.Fatal("app pages must not be frameable")
+	}
+	_, body := h.do(t, h.host, "POST", "/api/quick", map[string]any{"prompt": `Is <script>alert(1)</script> ok?`, "options": []string{"Yes", "No"}})
+	hd, html := page("/j/" + get(body, "room", "code").(string))
+	if strings.Contains(html, "<script>") || !strings.Contains(html, "<title>Is &lt;script&gt;") || hd.Get("X-Robots-Tag") != "noindex" {
+		t.Fatalf("bad preview: %s", html)
 	}
 }

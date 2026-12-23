@@ -15,6 +15,7 @@ import (
 	"github.com/Jaiwin10/pollsy/backend/internal/api"
 	"github.com/Jaiwin10/pollsy/backend/internal/config"
 	"github.com/Jaiwin10/pollsy/backend/internal/live"
+	"github.com/Jaiwin10/pollsy/backend/internal/mail"
 	"github.com/Jaiwin10/pollsy/backend/internal/service"
 	"github.com/Jaiwin10/pollsy/backend/internal/store"
 	"github.com/Jaiwin10/pollsy/backend/internal/ws"
@@ -52,6 +53,7 @@ func run(log *slog.Logger) error {
 
 	svc := service.New(cfg, st, lv, log)
 	svc.AI = ai.NewGemini(cfg.GeminiAPIKey, cfg.GeminiModel)
+	svc.Mail = mail.NewResend(cfg.ResendAPIKey, cfg.MailFrom)
 	if err := svc.EnsureDemoRoom(boot); err != nil {
 		log.Warn("demo room not ready", "err", err)
 	}

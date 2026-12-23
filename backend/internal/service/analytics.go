@@ -26,18 +26,19 @@ type ActivityReport struct {
 }
 
 type RoomReport struct {
-	Room       HostRoom          `json:"room"`
-	Activities []ActivityReport  `json:"activities"`
-	Pulse      []model.PulseBucket `json:"pulse"`
-	Questions  []model.Question  `json:"questions"`
-	Reactions  map[string]int64  `json:"reactions"`
-	Totals     struct {
-		Joined          int64   `json:"joined"`
-		Answers         int64   `json:"answers"`
-		Engaged         int64   `json:"engaged"`         // people who answered at least once
-		EngagementRate  float64 `json:"engagementRate"`  // engaged / joined, %
+	Room        HostRoom            `json:"room"`
+	Activities  []ActivityReport    `json:"activities"`
+	Pulse       []model.PulseBucket `json:"pulse"`
+	Questions   []model.Question    `json:"questions"`
+	Reactions   map[string]int64    `json:"reactions"`
+	Leaderboard *Leaderboard        `json:"leaderboard,omitempty"`
+	Totals      struct {
+		Joined           int64   `json:"joined"`
+		Answers          int64   `json:"answers"`
+		Engaged          int64   `json:"engaged"`        // people who answered at least once
+		EngagementRate   float64 `json:"engagementRate"` // engaged / joined, %
 		AvgParticipation float64 `json:"avgParticipation"`
-		DurationS       int64   `json:"durationS"`
+		DurationS        int64   `json:"durationS"`
 	} `json:"totals"`
 }
 
@@ -117,6 +118,9 @@ func (s *Service) Report(ctx context.Context, host, roomID bson.ObjectID) (*Room
 		return nil, err
 	}
 	rep.Reactions = s.ReactionTotals(ctx, roomID)
+	if rep.Leaderboard, err = s.LeaderboardFor(ctx, roomID, acts, nil); err != nil {
+		return nil, err
+	}
 	return rep, nil
 }
 
@@ -204,7 +208,7 @@ func (s *Service) WriteResultsCSV(ctx context.Context, host, roomID bson.ObjectI
 	_ = cw.Write([]string{"activity_no", "type", "question", "status", "answer", "count", "percent", "points", "first_places", "voters", "participation_pct"})
 	for i, ar := range rep.Activities {
 		a, res := ar.Activity, ar.Results
-		base := []string{strconv.Itoa(i + 1), a.Kind, a.Prompt, a.Status}
+		base := []string{strconv.Itoa(i + 1), a.Kind, cell(a.Prompt), a.Status}
 		tail := []string{strconv.FormatInt(res.Voters, 10), fmt.Sprintf("%.1f", ar.Participation)}
 		switch a.Kind {
 		case model.KindScale:
@@ -217,7 +221,7 @@ func (s *Service) WriteResultsCSV(ctx context.Context, host, roomID bson.ObjectI
 			_ = cw.Write(append(row, tail...))
 		case model.KindWords:
 			for _, wr := range res.Words {
-				row := append(append([]string{}, base...), wr.Word, strconv.FormatInt(wr.Count, 10), pctStr(wr.Count, res.Voters), "", "")
+				row := append(append([]string{}, base...), cell(wr.Word), strconv.FormatInt(wr.Count, 10), pctStr(wr.Count, res.Voters), "", "")
 				_ = cw.Write(append(row, tail...))
 			}
 		default:
@@ -226,7 +230,7 @@ func (s *Service) WriteResultsCSV(ctx context.Context, host, roomID bson.ObjectI
 				if a.Kind == model.KindRank {
 					pts, firsts = strconv.FormatInt(o.Points, 10), strconv.FormatInt(o.Firsts, 10)
 				}
-				row := append(append([]string{}, base...), o.Label, strconv.FormatInt(o.Count, 10), fmt.Sprintf("%.1f", o.Pct), pts, firsts)
+				row := append(append([]string{}, base...), cell(o.Label), strconv.FormatInt(o.Count, 10), fmt.Sprintf("%.1f", o.Pct), pts, firsts)
 				_ = cw.Write(append(row, tail...))
 			}
 		}
@@ -263,8 +267,8 @@ func (s *Service) WriteVotesCSV(ctx context.Context, host, roomID bson.ObjectID,
 			if !a.Settings.Anonymous && v.Name != "" {
 				who = v.Name
 			}
-			_ = cw.Write([]string{strconv.Itoa(i + 1), a.Prompt, v.CreatedAt.Format(time.RFC3339), who,
-				describeAnswer(a, v.Payload, labels), strconv.Itoa(v.Rev - 1)})
+			_ = cw.Write([]string{strconv.Itoa(i + 1), cell(a.Prompt), v.CreatedAt.Format(time.RFC3339), cell(who),
+				cell(describeAnswer(a, v.Payload, labels)), strconv.Itoa(v.Rev - 1)})
 		}
 	}
 	cw.Flush()
@@ -316,6 +320,14 @@ func pctStr(n, total int64) string {
 		return "0.0"
 	}
 	return fmt.Sprintf("%.1f", float64(n)/float64(total)*100)
+}
+
+// cell stops text typed by the public from running as a spreadsheet formula.
+func cell(s string) string {
+	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+		return "'" + s
+	}
+	return s
 }
 
 func slug(s string) string {

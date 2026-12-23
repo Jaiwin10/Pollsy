@@ -174,10 +174,10 @@ func TestAuth(t *testing.T) {
 		t.Fatalf("login failed: %v", err)
 	}
 	tok, _ := s.HostToken(u2)
-	if id, err := s.ParseHost(tok); err != nil || id != u.ID {
+	if got, err := s.HostFromToken(ctx, tok); err != nil || got.ID != u.ID {
 		t.Fatal("host token round trip failed")
 	}
-	if _, err := s.ParseHost(tok + "x"); err == nil {
+	if _, err := s.HostFromToken(ctx, tok+"x"); err == nil {
 		t.Fatal("tampered token accepted")
 	}
 	if _, err := s.ParseParticipant(tok); err == nil {

@@ -20,9 +20,11 @@ import (
 
 var accentRe = regexp.MustCompile(`^(lime|coral|lavender|cobalt|butter|pink)$`)
 
+const maxRoomsPerHost = 300
+
 type RoomInput struct {
-	Title    *string              `json:"title"`
-	Settings *model.RoomSettings  `json:"settings"`
+	Title    *string             `json:"title"`
+	Settings *model.RoomSettings `json:"settings"`
 }
 
 func cleanRoomInput(in RoomInput) (title *string, settings *model.RoomSettings, err error) {
@@ -47,6 +49,11 @@ func cleanRoomInput(in RoomInput) (title *string, settings *model.RoomSettings, 
 }
 
 func (s *Service) CreateRoom(ctx context.Context, host bson.ObjectID, in RoomInput) (*model.Room, error) {
+	if n, err := s.St.CountRooms(ctx, host); err != nil {
+		return nil, err
+	} else if n >= maxRoomsPerHost {
+		return nil, E(http.StatusBadRequest, "too_many_rooms", "You have %d rooms, which is the limit. Delete a few old ones first.", n)
+	}
 	if in.Title == nil {
 		t := "Untitled room"
 		in.Title = &t
@@ -98,6 +105,9 @@ func (s *Service) RoomByCode(ctx context.Context, code string) (*model.Room, err
 	if err != nil {
 		return nil, notFound(err, ErrRoomNotFound)
 	}
+	if r.Blocked {
+		return nil, ErrRoomBlocked
+	}
 	return r, nil
 }
 
@@ -134,6 +144,9 @@ func (s *Service) SetRoomStatus(ctx context.Context, host, roomID bson.ObjectID,
 	set := bson.M{"status": status}
 	switch status {
 	case model.RoomLive:
+		if r.Blocked {
+			return nil, ErrRoomBlocked
+		}
 		if r.StartedAt == nil {
 			set["startedAt"] = now
 		}
@@ -284,8 +297,8 @@ func PublicRoom(r *model.Room) RoomPublic {
 // HostRoom adds host-only fields.
 type HostRoom struct {
 	*model.Room
-	PresenterKey string `json:"presenterKey"`
-	ActivityCount int64 `json:"activityCount"`
+	PresenterKey  string `json:"presenterKey"`
+	ActivityCount int64  `json:"activityCount"`
 }
 
 func (s *Service) publishRoom(ctx context.Context, r *model.Room) {

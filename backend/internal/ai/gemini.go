@@ -71,36 +71,51 @@ func (g *Gemini) GenerateJSON(ctx context.Context, system, prompt string, schema
 	}
 	g.mu.Unlock()
 	var err error
-	for _, model := range candidates {
-		// Ask for light reasoning first (much faster); if a model rejects the
-		// thinking setting, retry the same model without it.
-		err = g.generate(ctx, model, system, prompt, schema, out, true)
-		var se *StatusError
-		if errors.As(err, &se) && se.Code == http.StatusBadRequest && strings.Contains(strings.ToLower(se.Msg), "think") {
-			err = g.generate(ctx, model, system, prompt, schema, out, false)
+	for i, model := range candidates {
+		// Don't let one busy model use up the host's patience: every model but
+		// the last gets a limited time before the next one is tried.
+		mctx, cancel := ctx, context.CancelFunc(func() {})
+		if i < len(candidates)-1 {
+			mctx, cancel = context.WithTimeout(ctx, ModelPatience)
 		}
-		if errors.As(err, &se) && overloaded(se.Code) {
-			// Busy right now: one short pause and retry, then move on to the next model.
-			select {
-			case <-ctx.Done():
-				return err
-			case <-time.After(RetryPause):
-			}
-			err = g.generate(ctx, model, system, prompt, schema, out, true)
-			se = nil
-			if errors.As(err, &se) && overloaded(se.Code) {
-				continue
-			}
-		}
-		if se != nil && (se.Code == http.StatusNotFound || strings.Contains(strings.ToLower(se.Msg), "no longer available")) {
-			continue // retired or unknown model: try the next one
-		}
+		err = g.tryModel(mctx, model, system, prompt, schema, out)
+		timedOut := mctx.Err() != nil && ctx.Err() == nil
+		cancel()
 		if err == nil {
 			g.mu.Lock()
 			g.working = model
 			g.mu.Unlock()
+			return nil
 		}
-		return err
+		var se *StatusError
+		retired := errors.As(err, &se) && (se.Code == http.StatusNotFound || strings.Contains(strings.ToLower(se.Msg), "no longer available"))
+		busy := se != nil && overloaded(se.Code)
+		if !retired && !busy && !timedOut {
+			return err
+		}
+	}
+	return err
+}
+
+// ModelPatience is how long one model may take before the next is tried.
+var ModelPatience = 18 * time.Second
+
+// tryModel asks one model, adapting to a rejected thinking setting and giving
+// an overloaded model one more chance after a short pause.
+func (g *Gemini) tryModel(ctx context.Context, model, system, prompt string, schema map[string]any, out any) error {
+	// Light reasoning first (much faster); if the model rejects the setting, retry without it.
+	err := g.generate(ctx, model, system, prompt, schema, out, true)
+	var se *StatusError
+	if errors.As(err, &se) && se.Code == http.StatusBadRequest && strings.Contains(strings.ToLower(se.Msg), "think") {
+		err = g.generate(ctx, model, system, prompt, schema, out, false)
+	}
+	if errors.As(err, &se) && err != nil && overloaded(se.Code) {
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(RetryPause):
+		}
+		return g.generate(ctx, model, system, prompt, schema, out, true)
 	}
 	return err
 }

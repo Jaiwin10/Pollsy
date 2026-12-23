@@ -34,7 +34,9 @@ type RegisterInput struct {
 
 func normEmail(e string) string { return strings.ToLower(strings.TrimSpace(e)) }
 
-func (s *Service) Register(ctx context.Context, in RegisterInput) (*model.User, error) {
+// Register creates an account. When guest is set (someone who tried Pollsy
+// first), that guest record is upgraded in place and keeps its rooms.
+func (s *Service) Register(ctx context.Context, in RegisterInput, guest ...*model.User) (*model.User, error) {
 	in.Name = tally.CleanText(in.Name)
 	in.Email = normEmail(in.Email)
 	if l := utf8.RuneCountInString(in.Name); l < 1 || l > 60 {
@@ -49,6 +51,15 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (*model.User, 
 	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcryptCost)
 	if err != nil {
 		return nil, err
+	}
+	if len(guest) > 0 && guest[0] != nil && guest[0].Guest {
+		u, err := s.St.UpdateUser(ctx, bson.M{"_id": guest[0].ID, "guest": true}, bson.M{
+			"$set":   bson.M{"email": in.Email, "name": in.Name, "passwordHash": string(hash)},
+			"$unset": bson.M{"guest": ""}})
+		if mongo.IsDuplicateKeyError(err) {
+			return nil, E(http.StatusConflict, "email_taken", "An account with this email already exists. Try signing in.")
+		}
+		return u, err
 	}
 	u := &model.User{ID: bson.NewObjectID(), Email: in.Email, Name: in.Name, PasswordHash: string(hash), CreatedAt: time.Now().UTC()}
 	if err := s.St.InsertUser(ctx, u); err != nil {
@@ -79,8 +90,9 @@ func (s *Service) Login(ctx context.Context, email, password string) (*model.Use
 // ---------------------------------------------------------------- tokens
 
 type Claims struct {
-	Kind string `json:"k"`              // "h" host session, "p" participant
-	Room string `json:"r,omitempty"`    // participant: room id
+	Kind string `json:"k"`           // "h" host session, "p" participant
+	Room string `json:"r,omitempty"` // participant: room id
+	Ver  int    `json:"v,omitempty"` // host: user's token version
 	jwt.RegisteredClaims
 }
 
@@ -101,23 +113,45 @@ func (s *Service) parse(tok string) (*Claims, error) {
 
 func (s *Service) HostToken(u *model.User) (string, error) {
 	now := time.Now()
-	return s.sign(Claims{Kind: "h", RegisteredClaims: jwt.RegisteredClaims{
+	return s.sign(Claims{Kind: "h", Ver: u.TokenVersion, RegisteredClaims: jwt.RegisteredClaims{
 		Subject: u.ID.Hex(), Issuer: "pollsy", IssuedAt: jwt.NewNumericDate(now),
-		ExpiresAt: jwt.NewNumericDate(now.Add(s.Cfg.SessionTTL)),
+		ExpiresAt: jwt.NewNumericDate(now.Add(s.SessionTTL(u))),
 	}})
 }
 
-// ParseHost validates a host session token and returns the user ID.
-func (s *Service) ParseHost(tok string) (bson.ObjectID, error) {
+// SessionTTL: guests have no password to sign back in with, so their session
+// lasts as long as their data does.
+func (s *Service) SessionTTL(u *model.User) time.Duration {
+	if u.Guest {
+		return GuestLifetime
+	}
+	return s.Cfg.SessionTTL
+}
+
+// HostFromToken validates a session token and loads its user. Tokens issued
+// before a password change (older version) or for deleted accounts are refused.
+func (s *Service) HostFromToken(ctx context.Context, tok string) (*model.User, error) {
+	return s.userFromToken(ctx, tok, "h")
+}
+
+func (s *Service) userFromToken(ctx context.Context, tok, kind string) (*model.User, error) {
 	c, err := s.parse(tok)
-	if err != nil || c.Kind != "h" {
-		return bson.NilObjectID, ErrUnauthorized
+	if err != nil || c.Kind != kind {
+		return nil, ErrUnauthorized
 	}
 	id, err := bson.ObjectIDFromHex(c.Subject)
 	if err != nil {
-		return bson.NilObjectID, ErrUnauthorized
+		return nil, ErrUnauthorized
 	}
-	return id, nil
+	u, err := s.St.UserByID(ctx, id)
+	if err != nil {
+		return nil, notFound(err, ErrUnauthorized)
+	}
+	if u.TokenVersion != c.Ver {
+		return nil, ErrUnauthorized
+	}
+	u.Admin = s.isAdmin(u)
+	return u, nil
 }
 
 func (s *Service) participantToken(p *model.Participant) (string, error) {

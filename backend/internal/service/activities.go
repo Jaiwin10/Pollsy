@@ -200,13 +200,13 @@ func (s *Service) renumber(ctx context.Context, roomID bson.ObjectID) error {
 
 // Control actions a host can take on an activity.
 const (
-	ActionLaunch      = "launch"       // open it (closing whatever else is running)
-	ActionPause       = "pause"        // stop accepting answers temporarily
-	ActionResume      = "resume"
-	ActionClose       = "close"        // final: freeze results
-	ActionFocus       = "focus"        // show it on screens without opening it
-	ActionHideScreen  = "hide_results" // hide results on the presenter screen
-	ActionShowScreen  = "show_results"
+	ActionLaunch     = "launch" // open it (closing whatever else is running)
+	ActionPause      = "pause"  // stop accepting answers temporarily
+	ActionResume     = "resume"
+	ActionClose      = "close"        // final: freeze results
+	ActionFocus      = "focus"        // show it on screens without opening it
+	ActionHideScreen = "hide_results" // hide results on the presenter screen
+	ActionShowScreen = "show_results"
 )
 
 func (s *Service) Control(ctx context.Context, host, actID bson.ObjectID, action string) (*model.Activity, error) {
@@ -248,6 +248,9 @@ func (s *Service) Control(ctx context.Context, host, actID bson.ObjectID, action
 }
 
 func (s *Service) launch(ctx context.Context, r *model.Room, a *model.Activity) (*model.Activity, error) {
+	if err := s.launchable(ctx, r, a); err != nil {
+		return nil, err
+	}
 	// Only one activity runs at a time: close the current one first.
 	if r.ActiveActivityID != nil && *r.ActiveActivityID != a.ID {
 		if cur, err := s.St.ActivityByID(ctx, *r.ActiveActivityID); err == nil && (cur.Status == model.ActLive || cur.Status == model.ActPaused) {
@@ -428,8 +431,12 @@ type PublicActivity struct {
 }
 
 func ToPublic(a *model.Activity) PublicActivity {
+	st := a.Settings
+	if a.Status != model.ActClosed { // never leak a quiz answer while it can still be used
+		st.Correct, st.Explain = nil, ""
+	}
 	return PublicActivity{ID: a.ID.Hex(), Kind: a.Kind, Prompt: a.Prompt, Description: a.Description,
-		Options: a.Options, Settings: a.Settings, Status: a.Status, ScreenHidden: a.ScreenHidden,
+		Options: a.Options, Settings: st, Status: a.Status, ScreenHidden: a.ScreenHidden,
 		Deadline: a.Deadline, RemainingSec: a.RemainingSec, Order: a.Order, ServerNow: time.Now().UTC()}
 }
 

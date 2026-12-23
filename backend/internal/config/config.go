@@ -20,31 +20,38 @@ type Config struct {
 	MongoDB  string
 	RedisURL string
 
-	JWTSecret     string
-	SessionTTL    time.Duration
-	CookieSecure  bool
+	JWTSecret      string
+	SessionTTL     time.Duration
+	CookieSecure   bool
 	TrustedProxies []string
 
 	GeminiAPIKey string
 	GeminiModel  string
 
 	// Rate limits (requests per window).
-	RLAPIPerMin   int
-	RLAuthPerMin  int
-	RLJoinPerMin  int
-	RLVotePer10s  int
-	RLReactPer5s  int
-	RLAskPerMin   int
+	RLAPIPerMin  int
+	RLAuthPerMin int
+	RLJoinPerMin int
+	RLVotePer10s int
+	RLReactPer5s int
+	RLAskPerMin  int
+
+	RLQuickPerHour int // guest sessions and instant polls per IP
 
 	DemoRoom bool
+
+	// Public launch: transactional email (password resets) and site admins.
+	ResendAPIKey string
+	MailFrom     string
+	AdminEmails  []string
 }
 
 func (c Config) IsProd() bool { return c.Env == "production" }
 
 func Load() (Config, error) {
 	c := Config{
-		Env:            get("APP_ENV", "development"),
-		Addr:           get("ADDR", ":"+get("PORT", "8080")),
+		Env:  get("APP_ENV", "development"),
+		Addr: get("ADDR", ":"+get("PORT", "8080")),
 		// Render sets RENDER_EXTERNAL_URL automatically; PUBLIC_URL overrides it.
 		PublicURL:      strings.TrimRight(get("PUBLIC_URL", get("RENDER_EXTERNAL_URL", "http://localhost:5173")), "/"),
 		StaticDir:      get("STATIC_DIR", ""),
@@ -61,7 +68,15 @@ func Load() (Config, error) {
 		RLVotePer10s:   num("RL_VOTE_PER_10S", 12),
 		RLReactPer5s:   num("RL_REACT_PER_5S", 10),
 		RLAskPerMin:    num("RL_ASK_PER_MIN", 4),
+		RLQuickPerHour: num("RL_QUICK_PER_HOUR", 60),
 		DemoRoom:       get("DEMO_ROOM", "true") == "true",
+		ResendAPIKey:   get("RESEND_API_KEY", ""),
+		MailFrom:       get("MAIL_FROM", ""),
+	}
+	for _, e := range strings.Split(get("ADMIN_EMAILS", ""), ",") {
+		if e = strings.ToLower(strings.TrimSpace(e)); e != "" {
+			c.AdminEmails = append(c.AdminEmails, e)
+		}
 	}
 	c.CookieSecure = get("COOKIE_SECURE", strconv.FormatBool(c.IsProd())) == "true"
 	origins := get("ALLOWED_ORIGINS", c.PublicURL)

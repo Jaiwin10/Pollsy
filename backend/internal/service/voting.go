@@ -86,6 +86,10 @@ func (s *Service) CastVote(ctx context.Context, who ParticipantIdentity, actID b
 		s.Stats.VotesRejected.Add(1)
 		return nil, invalidErr(err)
 	}
+	var elapsed int64
+	if a.Kind == model.KindQuiz {
+		elapsed = quizElapsed(a, time.Now())
+	}
 	name := ""
 	if !a.Settings.Anonymous {
 		if p, err := s.St.ParticipantByID(ctx, who.ID); err == nil {
@@ -94,8 +98,8 @@ func (s *Service) CastVote(ctx context.Context, who ParticipantIdentity, actID b
 	}
 
 	var (
-		res *VoteResult
-		ev  *model.TallyEvent
+		res   *VoteResult
+		ev    *model.TallyEvent
 		isNew bool
 	)
 	for attempt := 0; attempt < 3; attempt++ {
@@ -131,7 +135,7 @@ func (s *Service) CastVote(ctx context.Context, who ParticipantIdentity, actID b
 				res = &VoteResult{Status: "updated", Payload: payload, Rev: prev.Rev + 1}
 			case errors.Is(err, store.ErrNotFound):
 				v := model.Vote{ID: bson.NewObjectID(), ActivityID: a.ID, RoomID: a.RoomID, ParticipantID: who.ID,
-					Name: name, Payload: payload, RequestID: in.RequestID, Rev: 1, CreatedAt: now, UpdatedAt: now}
+					Name: name, Payload: payload, RequestID: in.RequestID, Rev: 1, ElapsedMs: elapsed, CreatedAt: now, UpdatedAt: now}
 				if _, err := s.St.Votes.InsertOne(ctx, v); err != nil {
 					if mongo.IsDuplicateKeyError(err) {
 						return errVoteRace

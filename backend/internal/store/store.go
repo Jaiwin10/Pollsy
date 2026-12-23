@@ -30,6 +30,7 @@ type Store struct {
 	Questions    *mongo.Collection
 	Upvotes      *mongo.Collection
 	Pulse        *mongo.Collection
+	Reports      *mongo.Collection // abuse reports
 }
 
 func Connect(ctx context.Context, uri, db string) (*Store, error) {
@@ -52,6 +53,7 @@ func Connect(ctx context.Context, uri, db string) (*Store, error) {
 		Users: d.Collection("users"), Rooms: d.Collection("rooms"), Activities: d.Collection("activities"),
 		Participants: d.Collection("participants"), Votes: d.Collection("votes"), Events: d.Collection("tally_events"),
 		Questions: d.Collection("questions"), Upvotes: d.Collection("question_upvotes"), Pulse: d.Collection("pulse"),
+		Reports: d.Collection("abuse_reports"),
 	}
 	return s, s.ensureIndexes(ctx)
 }
@@ -70,7 +72,15 @@ func idx(keys bson.D, unique bool) mongo.IndexModel {
 
 func (s *Store) ensureIndexes(ctx context.Context) error {
 	plan := map[*mongo.Collection][]mongo.IndexModel{
-		s.Users: {idx(bson.D{{Key: "email", Value: 1}}, true)},
+		s.Users: {
+			idx(bson.D{{Key: "email", Value: 1}}, true),
+			{Keys: bson.D{{Key: "guest", Value: 1}, {Key: "createdAt", Value: 1}},
+				Options: options.Index().SetPartialFilterExpression(bson.M{"guest": true})},
+		},
+		s.Reports: {
+			idx(bson.D{{Key: "roomId", Value: 1}, {Key: "participantId", Value: 1}}, true),
+			idx(bson.D{{Key: "resolved", Value: 1}, {Key: "createdAt", Value: -1}}, false),
+		},
 		s.Rooms: {
 			idx(bson.D{{Key: "code", Value: 1}}, true),
 			idx(bson.D{{Key: "hostId", Value: 1}, {Key: "updatedAt", Value: -1}}, false),

@@ -12,7 +12,13 @@ type User struct {
 	Email        string        `bson:"email" json:"email"`
 	Name         string        `bson:"name" json:"name"`
 	PasswordHash string        `bson:"passwordHash" json:"-"`
-	CreatedAt    time.Time     `bson:"createdAt" json:"createdAt"`
+	// Guest hosts try Pollsy without signing up. Registering upgrades the same
+	// record, so nothing they made is lost; unclaimed guests expire.
+	Guest bool `bson:"guest,omitempty" json:"guest,omitempty"`
+	// TokenVersion is embedded in session tokens; bumping it signs out every device.
+	TokenVersion int       `bson:"tokenVersion,omitempty" json:"-"`
+	Admin        bool      `bson:"-" json:"admin,omitempty"` // derived from ADMIN_EMAILS
+	CreatedAt    time.Time `bson:"createdAt" json:"createdAt"`
 }
 
 // Room status lifecycle: draft -> live -> ended. An ended room can be reopened.
@@ -28,6 +34,7 @@ type RoomSettings struct {
 	ModerateQuestions bool   `bson:"moderateQuestions" json:"moderateQuestions"`
 	RequireName       bool   `bson:"requireName" json:"requireName"`
 	Accent            string `bson:"accent" json:"accent"`
+	PublicResults     bool   `bson:"publicResults,omitempty" json:"publicResults"` // anyone with the link can view results
 }
 
 type RoomStats struct {
@@ -49,6 +56,8 @@ type Room struct {
 	PresenterKey     string         `bson:"presenterKey" json:"-"`
 	Stats            RoomStats      `bson:"stats" json:"stats"`
 	System           bool           `bson:"system,omitempty" json:"system,omitempty"`
+	Quick            bool           `bson:"quick,omitempty" json:"quick,omitempty"`     // made with the instant-poll composer
+	Blocked          bool           `bson:"blocked,omitempty" json:"blocked,omitempty"` // taken down by an admin
 	CreatedAt        time.Time      `bson:"createdAt" json:"createdAt"`
 	UpdatedAt        time.Time      `bson:"updatedAt" json:"updatedAt"`
 	StartedAt        *time.Time     `bson:"startedAt,omitempty" json:"startedAt,omitempty"`
@@ -62,6 +71,7 @@ const (
 	KindScale  = "scale"  // rate on a numeric scale
 	KindRank   = "rank"   // order all options
 	KindWords  = "words"  // short free-text answers -> live word cloud
+	KindQuiz   = "quiz"   // pick one, with right answers, points and a leaderboard
 )
 
 // Activity status lifecycle: draft -> live <-> paused -> closed (-> live again on reopen).
@@ -74,10 +84,10 @@ const (
 
 // Participant result visibility.
 const (
-	ShowLive     = "live"       // results stream to participants immediately
+	ShowLive      = "live"       // results stream to participants immediately
 	ShowAfterVote = "after_vote" // participants see results once they've answered
-	ShowOnClose  = "on_close"   // participants see results when the host closes it
-	ShowNever    = "never"      // only host and presenter screen see results
+	ShowOnClose   = "on_close"   // participants see results when the host closes it
+	ShowNever     = "never"      // only host and presenter screen see results
 )
 
 type Option struct {
@@ -96,6 +106,9 @@ type ActivitySettings struct {
 	MinLabel    string `bson:"minLabel,omitempty" json:"minLabel,omitempty"`
 	MaxLabel    string `bson:"maxLabel,omitempty" json:"maxLabel,omitempty"`
 	MaxWords    int    `bson:"maxWords,omitempty" json:"maxWords,omitempty"`
+	// Quiz only. Never sent to participants or screens before the question closes.
+	Correct []string `bson:"correct,omitempty" json:"correct,omitempty"` // option IDs
+	Explain string   `bson:"explain,omitempty" json:"explain,omitempty"` // shown with the answer
 }
 
 type Activity struct {
@@ -121,11 +134,11 @@ type Activity struct {
 }
 
 type Participant struct {
-	ID        bson.ObjectID `bson:"_id" json:"id"`
-	RoomID    bson.ObjectID `bson:"roomId" json:"roomId"`
-	Name      string        `bson:"name,omitempty" json:"name,omitempty"`
-	JoinedAt  time.Time     `bson:"joinedAt" json:"joinedAt"`
-	Via       string        `bson:"via,omitempty" json:"via,omitempty"` // link | code | qr
+	ID       bson.ObjectID `bson:"_id" json:"id"`
+	RoomID   bson.ObjectID `bson:"roomId" json:"roomId"`
+	Name     string        `bson:"name,omitempty" json:"name,omitempty"`
+	JoinedAt time.Time     `bson:"joinedAt" json:"joinedAt"`
+	Via      string        `bson:"via,omitempty" json:"via,omitempty"` // link | code | qr
 }
 
 // Payload is a participant's answer. Which field is used depends on Activity.Kind.
@@ -146,6 +159,7 @@ type Vote struct {
 	Name          string        `bson:"name,omitempty" json:"name,omitempty"`
 	Payload       Payload       `bson:"payload" json:"payload"`
 	RequestID     string        `bson:"requestId" json:"-"`
+	ElapsedMs     int64         `bson:"elapsedMs,omitempty" json:"-"` // quiz: how long they took, by the server clock
 	Rev           int           `bson:"rev" json:"rev"`
 	CreatedAt     time.Time     `bson:"createdAt" json:"createdAt"`
 	UpdatedAt     time.Time     `bson:"updatedAt" json:"updatedAt"`
@@ -229,4 +243,14 @@ type ScaleResult struct {
 type WordResult struct {
 	Word  string `bson:"word" json:"word"`
 	Count int64  `bson:"count" json:"count"`
+}
+
+// AbuseReport is one participant flagging a room for the site admins.
+type AbuseReport struct {
+	ID            bson.ObjectID `bson:"_id" json:"id"`
+	RoomID        bson.ObjectID `bson:"roomId" json:"roomId"`
+	ParticipantID bson.ObjectID `bson:"participantId" json:"-"`
+	Reason        string        `bson:"reason" json:"reason"`
+	Resolved      bool          `bson:"resolved" json:"resolved"`
+	CreatedAt     time.Time     `bson:"createdAt" json:"createdAt"`
 }

@@ -43,9 +43,9 @@ type Hub struct {
 	presenceMu      sync.Mutex
 	presencePending map[string]bool
 
-	Clients atomic.Int64
+	Clients   atomic.Int64
 	Delivered atomic.Int64
-	Dropped atomic.Int64
+	Dropped   atomic.Int64
 }
 
 func NewHub(svc *service.Service) *Hub {

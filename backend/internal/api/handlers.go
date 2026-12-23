@@ -25,7 +25,7 @@ func (a *API) register(c *gin.Context) {
 		badJSON(c, err)
 		return
 	}
-	u, err := a.svc.Register(c.Request.Context(), in)
+	u, err := a.svc.Register(c.Request.Context(), in, a.sessionUser(c)) // a guest keeps their rooms
 	if err != nil {
 		fail(c, err)
 		return
@@ -47,6 +47,10 @@ func (a *API) login(c *gin.Context) {
 		fail(c, err)
 		return
 	}
+	if err := a.svc.AdoptGuest(c.Request.Context(), a.sessionUser(c), u); err != nil {
+		fail(c, err)
+		return
+	}
 	a.startSession(c, u, http.StatusOK)
 }
 
@@ -56,7 +60,7 @@ func (a *API) startSession(c *gin.Context, u *model.User, status int) {
 		fail(c, err)
 		return
 	}
-	a.setCookie(c, tok)
+	a.setCookie(c, tok, a.svc.SessionTTL(u))
 	c.JSON(status, gin.H{"user": u})
 }
 
@@ -66,13 +70,7 @@ func (a *API) logout(c *gin.Context) {
 }
 
 func (a *API) me(c *gin.Context) {
-	u, err := a.svc.St.UserByID(c.Request.Context(), uid(c))
-	if err != nil {
-		a.clearCookie(c)
-		fail(c, service.ErrUnauthorized)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"user": u})
+	c.JSON(http.StatusOK, gin.H{"user": user(c)})
 }
 
 // ---------------------------------------------------------------- rooms

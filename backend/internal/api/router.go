@@ -61,7 +61,15 @@ func (a *API) Router() *gin.Engine {
 		auth := api.Group("/auth", a.limit("auth", a.cfg.RLAuthPerMin, time.Minute))
 		auth.POST("/register", a.register)
 		auth.POST("/login", a.login)
+		auth.POST("/forgot", a.forgot)
+		auth.POST("/reset", a.reset)
 		api.POST("/auth/logout", a.logout)
+
+		// Try it without signing up.
+		quick := a.limit("quick", a.cfg.RLQuickPerHour, time.Hour)
+		api.POST("/auth/guest", quick, a.guest)
+		api.POST("/quick", quick, a.quickPoll)
+		api.GET("/results/:code", a.publicReport)
 		api.GET("/auth/me", a.requireHost(), a.me)
 
 		// Audience side: no account needed, identity is a signed per-room token.
@@ -73,8 +81,14 @@ func (a *API) Router() *gin.Engine {
 		p.POST("/questions", a.ask)
 		p.POST("/questions/:qid/upvote", a.upvote)
 		p.POST("/react", a.react)
+		p.POST("/report", a.reportRoom)
 
 		h := api.Group("", a.requireHost())
+		h.PATCH("/account", a.rename)
+		h.POST("/account/password", a.limit("auth", a.cfg.RLAuthPerMin, time.Minute), a.changePassword)
+		h.POST("/account/delete", a.limit("auth", a.cfg.RLAuthPerMin, time.Minute), a.deleteAccount)
+		h.GET("/admin", a.requireAdmin(), a.admin)
+		h.POST("/admin/rooms/:id", a.requireAdmin(), a.adminRoom)
 		h.GET("/overview", a.overview)
 		h.GET("/rooms", a.listRooms)
 		h.POST("/rooms", a.createRoom)
@@ -82,6 +96,7 @@ func (a *API) Router() *gin.Engine {
 		h.PATCH("/rooms/:id", a.updateRoom)
 		h.DELETE("/rooms/:id", a.deleteRoom)
 		h.POST("/rooms/:id/status", a.roomStatus)
+		h.POST("/rooms/:id/duplicate", a.duplicateRoom)
 		h.POST("/rooms/:id/presenter-key", a.rotateKey)
 		h.GET("/rooms/:id/state", a.hostState)
 		h.GET("/rooms/:id/activities", a.listActivities)
@@ -103,6 +118,8 @@ func (a *API) Router() *gin.Engine {
 		h.POST("/ai/improve", a.aiImprove)
 	}
 	r.GET("/ws/:code", a.socket)
+	r.GET("/robots.txt", a.robots)
+	r.GET("/sitemap.xml", a.sitemap)
 	a.static(r)
 	return r
 }
@@ -157,7 +174,7 @@ func (a *API) static(r *gin.Engine) {
 			}
 		}
 		c.Header("Cache-Control", "no-cache")
-		c.Data(http.StatusOK, "text/html; charset=utf-8", page)
+		c.Data(http.StatusOK, "text/html; charset=utf-8", a.withPreview(c, page))
 	})
 }
 
@@ -189,7 +206,7 @@ func (a *API) ready(c *gin.Context) {
 func (a *API) meta(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"ai": a.svc.AIEnabled(), "reactions": service.Reactions, "demoCode": demoCode(a.cfg.DemoRoom),
-		"publicUrl": a.cfg.PublicURL,
+		"publicUrl": a.cfg.PublicURL, "mail": a.svc.MailEnabled(),
 	})
 }
 
@@ -207,7 +224,7 @@ func (a *API) stats(c *gin.Context) {
 		"votesRejected": s.VotesRejected.Load(), "eventsApplied": s.EventsApplied.Load(),
 		"eventsDeferred": s.EventsDeferred.Load(), "rebuilds": s.Rebuilds.Load(),
 		"reconciledLater": s.ReconciledLater.Load(),
-		"wsClients": a.hub.Clients.Load(), "wsDelivered": a.hub.Delivered.Load(), "wsDropped": a.hub.Dropped.Load(),
+		"wsClients":       a.hub.Clients.Load(), "wsDelivered": a.hub.Delivered.Load(), "wsDropped": a.hub.Dropped.Load(),
 	})
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/Jaiwin10/pollsy/backend/internal/model"
 	"github.com/Jaiwin10/pollsy/backend/internal/service"
 )
 
@@ -63,14 +64,21 @@ func (a *API) securityHeaders() gin.HandlerFunc {
 		h := c.Writer.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
-		h.Set("X-Frame-Options", "SAMEORIGIN")
+		// Only the voting widget may be framed by other sites. It never sees the
+		// host session (a SameSite=Lax cookie isn't sent to cross-site frames).
+		ancestors := "'self'"
+		if strings.HasPrefix(c.Request.URL.Path, "/embed/") {
+			ancestors = "*"
+		} else {
+			h.Set("X-Frame-Options", "SAMEORIGIN")
+		}
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		if a.cfg.IsProd() {
 			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}
 		if !strings.HasPrefix(c.Request.URL.Path, "/api/") && !strings.HasPrefix(c.Request.URL.Path, "/ws/") {
 			h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "+
-				"img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'self'; "+
+				"img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors "+ancestors+"; "+
 				"base-uri 'self'; form-action 'self'")
 		}
 		c.Next()
@@ -188,25 +196,49 @@ func (a *API) requireHost() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-		uid, err := a.svc.ParseHost(tok)
+		u, err := a.svc.HostFromToken(c.Request.Context(), tok)
 		if err != nil {
-			a.clearCookie(c)
+			if errors.Is(err, service.ErrUnauthorized) { // keep the session through a database blip
+				a.clearCookie(c)
+			}
 			fail(c, err)
 			c.Abort()
 			return
 		}
-		c.Set(ctxUser, uid)
+		c.Set(ctxUser, u)
 		c.Next()
 	}
 }
 
 func (a *API) optionalHost(c *gin.Context) (bson.ObjectID, bool) {
+	if u := a.sessionUser(c); u != nil {
+		return u.ID, true
+	}
+	return bson.NilObjectID, false
+}
+
+// sessionUser returns the signed-in user (or guest) if there is one.
+func (a *API) sessionUser(c *gin.Context) *model.User {
 	tok, err := c.Cookie(cookieName)
 	if err != nil || tok == "" {
-		return bson.NilObjectID, false
+		return nil
 	}
-	uid, err := a.svc.ParseHost(tok)
-	return uid, err == nil
+	u, err := a.svc.HostFromToken(c.Request.Context(), tok)
+	if err != nil {
+		return nil
+	}
+	return u
+}
+
+// requireAdmin answers 404 to everyone else, so the area isn't advertised.
+func (a *API) requireAdmin() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if !user(c).Admin {
+			c.AbortWithStatusJSON(http.StatusNotFound, errBody("not_found", "Not found."))
+			return
+		}
+		c.Next()
+	}
 }
 
 // requireParticipant authenticates a participant bearer token.
@@ -224,16 +256,18 @@ func (a *API) requireParticipant() gin.HandlerFunc {
 	}
 }
 
-func uid(c *gin.Context) bson.ObjectID { return c.MustGet(ctxUser).(bson.ObjectID) }
+func user(c *gin.Context) *model.User { return c.MustGet(ctxUser).(*model.User) }
+
+func uid(c *gin.Context) bson.ObjectID { return user(c).ID }
 
 func participant(c *gin.Context) service.ParticipantIdentity {
 	return c.MustGet(ctxParticipant).(service.ParticipantIdentity)
 }
 
-func (a *API) setCookie(c *gin.Context, tok string) {
+func (a *API) setCookie(c *gin.Context, tok string, ttl time.Duration) {
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name: cookieName, Value: tok, Path: "/", HttpOnly: true, Secure: a.cfg.CookieSecure,
-		SameSite: http.SameSiteLaxMode, MaxAge: int(a.cfg.SessionTTL.Seconds()),
+		SameSite: http.SameSiteLaxMode, MaxAge: int(ttl.Seconds()),
 	})
 }
 
